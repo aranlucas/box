@@ -21,6 +21,9 @@ import { PrinterBar } from '@/ui/printer-bar';
 import { colors, space } from '@/ui/theme';
 
 const HOUSE_NAME_MAX = 60;
+// React Native Web still uses blurOnSubmit to control Enter in single-line inputs.
+const keepEditingOnSubmit =
+  Platform.OS === 'web' ? { blurOnSubmit: false } : ({ submitBehavior: 'submit' } as const);
 const daysUntil = (time: number) => Math.max(1, Math.round((time - Date.now()) / 86_400_000));
 
 export default function SettingsScreen() {
@@ -263,7 +266,7 @@ function NewHouse() {
         }}
         label="House name"
         placeholder="e.g. Storage unit"
-        blurOnSubmit={false}
+        {...keepEditingOnSubmit}
         onSubmitEditing={submit}
       />
       {create.error ? <Banner tone="error">{create.error.message}</Banner> : null}
