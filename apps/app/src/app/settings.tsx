@@ -263,6 +263,7 @@ function NewHouse() {
         }}
         label="House name"
         placeholder="e.g. Storage unit"
+        blurOnSubmit={false}
         onSubmitEditing={submit}
       />
       {create.error ? <Banner tone="error">{create.error.message}</Banner> : null}
