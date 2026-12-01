@@ -4,6 +4,7 @@ import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { useState, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -40,7 +41,8 @@ function useScrolling({ onRefresh, refreshing = false }: Refresh, hasFooter = fa
     bottom: { paddingBottom: space(4) + (hasFooter ? 0 : insets.bottom) },
     props: {
       keyboardShouldPersistTaps: 'handled',
-      keyboardDismissMode: 'on-drag',
+      // Web also emits scroll events when the browser brings a focused field into view.
+      keyboardDismissMode: Platform.OS === 'web' ? 'none' : 'on-drag',
       refreshControl: onRefresh ? (
         <RefreshControl
           refreshing={refreshing}
