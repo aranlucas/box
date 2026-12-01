@@ -28,9 +28,17 @@ export function FormField<T extends FieldValues>({
   const { field, fieldState } = useController({ control, name, rules });
   return (
     <View style={[styles.field, containerStyle]}>
-      <Field {...props} value={field.value} onChangeText={field.onChange} onBlur={field.onBlur} />
+      <Field
+        {...props}
+        ref={field.ref}
+        value={field.value}
+        onChangeText={field.onChange}
+        onBlur={field.onBlur}
+      />
       {fieldState.error?.message ? (
-        <Text style={styles.error}>{fieldState.error.message}</Text>
+        <Text style={styles.error} accessibilityRole="alert">
+          {fieldState.error.message}
+        </Text>
       ) : null}
     </View>
   );

@@ -261,7 +261,7 @@ function NewHouse() {
             (name.trim().length > 0 && name.trim().length <= HOUSE_NAME_MAX) ||
             `Name it in 1–${HOUSE_NAME_MAX} characters`,
         }}
-        accessibilityLabel="House name"
+        label="House name"
         placeholder="e.g. Storage unit"
         onSubmitEditing={submit}
       />
