@@ -29,7 +29,7 @@ Creating, searching, editing, and printing require house membership. Anyone with
 
 ## Develop locally
 
-Use Node 24 and the pnpm version pinned in [`package.json`](package.json). Install dependencies, prepare local D1, and serve the web export from the Worker so the app and its API share an origin.
+Use the Node version pinned in [`.nvmrc`](.nvmrc) and the pnpm version pinned in [`package.json`](package.json). Install dependencies, prepare local D1, and serve the web export from the Worker so the app and its API share an origin.
 
 ```sh
 pnpm install
