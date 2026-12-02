@@ -1,5 +1,6 @@
 import { useDbClient } from '@tanstack/react-db';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { router } from 'expo-router';
 
 import { preferenceKeys, preferences } from './preferences';
 import type { House, User } from './api';
@@ -78,11 +79,15 @@ export function useSignOut() {
 }
 
 /** After joining/claiming/creating a house: refresh houses and switch to it. */
-export function useEnterHouse() {
+export function useEnterHouse(mutationFn: (input: string) => Promise<House>) {
   const qc = useQueryClient();
   const setHouse = useSetHouse();
-  return async (house: House) => {
-    await qc.invalidateQueries({ queryKey: queries.me().queryKey });
-    await setHouse.mutateAsync(house.id);
-  };
+  return useMutation({
+    mutationFn,
+    onSuccess: async (house) => {
+      await qc.invalidateQueries({ queryKey: queries.me().queryKey });
+      await setHouse.mutateAsync(house.id);
+      router.replace('/');
+    },
+  });
 }

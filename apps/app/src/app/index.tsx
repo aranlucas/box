@@ -26,9 +26,9 @@ import {
   ListScreen,
   LoadingScreen,
   Screen,
-  styles,
   UnpackedBadge,
 } from '@/ui/components';
+import { styles } from '@/ui/styles';
 import { PrinterMenu } from '@/ui/printer-bar';
 import { colors, radius, space } from '@/ui/theme';
 

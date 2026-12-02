@@ -7,7 +7,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { photoUrl, type Photo } from '@/lib/api';
 
-import { Button, styles } from './components';
+import { Button } from './components';
+import { styles } from './styles';
 import type { PhotoGalleryViewerHandle } from './photo-gallery-image';
 import { PhotoGalleryViewer } from './photo-gallery-viewer';
 import { colors, radius, space } from './theme';

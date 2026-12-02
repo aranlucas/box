@@ -6,7 +6,7 @@ import { BleManager, State, type Device } from 'react-native-ble-plx';
 
 import { preferenceKeys, preferences } from './preferences';
 import { createStore, type PrinterState } from './store';
-import { errorMessage, sleep, toBase64 } from './util';
+import { errorMessage, inOrder, sleep, toBase64 } from './util';
 
 const SERVICE = '0000ff00-0000-1000-8000-00805f9b34fb';
 const WRITE_CHAR = '0000ff02-0000-1000-8000-00805f9b34fb';
@@ -219,10 +219,7 @@ export async function printLabel(
       });
     }
     const job = buildJob(input, rotation);
-    for (const bytes of [job.header, ...chunks(job.data, chunkSize), job.footer]) {
-      // oxlint-disable-next-line no-await-in-loop -- the printer needs its chunks in order
-      await write(bytes);
-    }
+    await inOrder([job.header, ...chunks(job.data, chunkSize), job.footer], write);
     lastJobAt = Date.now();
     store.set({ status: 'connected' });
   } catch (error) {

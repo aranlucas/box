@@ -1,11 +1,12 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useLocalSearchParams } from 'expo-router';
 import { Text } from 'react-native';
 
 import { api, displayName, isApiError, type InviteInfo, type InviteStatus } from '@/lib/api';
 import { queries } from '@/lib/queries';
 import { useEnterHouse, useSession, useSignIn, type Session } from '@/lib/session';
-import { Banner, Button, Card, LoadingScreen, Screen, styles } from '@/ui/components';
+import { Banner, Button, Card, LoadingScreen, Screen } from '@/ui/components';
+import { styles } from '@/ui/styles';
 
 const UNUSABLE: Record<Exclude<InviteStatus, 'valid'>, string> = {
   used: 'This invite link has already been used. Ask for a new one.',
@@ -43,12 +44,12 @@ function Invite({
   session: Exclude<Session, { status: 'loading' }>;
 }) {
   const signIn = useSignIn();
-  const enterHouse = useEnterHouse();
-  const accept = useMutation({
-    mutationFn: async () => {
-      await enterHouse(await api.acceptInvite(token));
-      router.replace('/');
-    },
+  const qc = useQueryClient();
+  const accept = useEnterHouse(async (inviteToken) => {
+    const house = await api.acceptInvite(inviteToken);
+    void qc.invalidateQueries({ queryKey: queries.invite(inviteToken).queryKey });
+    void qc.invalidateQueries({ queryKey: queries.members(house.id).queryKey });
+    return house;
   });
   const problem = accept.error ?? signIn.error;
 
@@ -71,7 +72,7 @@ function Invite({
             big
             busy={accept.isPending}
             onPress={() => {
-              accept.mutate();
+              accept.mutate(token);
             }}
           />
         ) : (

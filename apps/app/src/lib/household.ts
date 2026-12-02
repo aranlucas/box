@@ -20,7 +20,7 @@ import { getPrinterState, printLabel, usePrinter } from './printer';
 import { PRINTERS_POLL_MS, queries } from './queries';
 import { queryClient } from './query';
 import { isReady } from './store';
-import { errorMessage, sleep } from './util';
+import { errorMessage, inOrder, sleep } from './util';
 
 const HEARTBEAT_MS = 2000;
 const JOB_POLL_MS = 1000;
@@ -74,10 +74,7 @@ async function heartbeat(houseId: string) {
     deviceName: deviceName(),
     printerName: getPrinterState().name,
   });
-  for (const job of jobs) {
-    // oxlint-disable-next-line no-await-in-loop -- one printer: labels print one after another
-    await serve(houseId, job, deviceId);
-  }
+  await inOrder(jobs, (job) => serve(houseId, job, deviceId));
   return jobs.length;
 }
 

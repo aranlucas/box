@@ -7,7 +7,8 @@ import {
 } from 'react-hook-form';
 import { Text, View, type TextInputProps, type ViewStyle } from 'react-native';
 
-import { Field, styles } from './components';
+import { Field } from './components';
+import { styles } from './styles';
 
 type Props<T extends FieldValues> = Omit<TextInputProps, 'value' | 'onChangeText' | 'onBlur'> & {
   control: Control<T>;
