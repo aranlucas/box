@@ -35,8 +35,11 @@ export async function takeBoxPhoto(
   const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.8 });
 
   if (Platform.OS === 'web') {
-    const blob = await (await fetch(saved.uri)).blob();
-    return { blob };
+    const response = await fetch(saved.uri);
+    if (!response.ok) {
+      throw new Error('Could not read the selected photo.');
+    }
+    return { blob: await response.blob() };
   }
   return { uri: saved.uri };
 }

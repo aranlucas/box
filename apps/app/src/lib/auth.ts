@@ -5,6 +5,7 @@ import * as SecureStore from 'expo-secure-store';
 import * as WebBrowser from 'expo-web-browser';
 
 import { API_BASE } from './config';
+import { responseError } from './response';
 import { toBase64 } from './util';
 
 const TOKEN_KEY = 'session-token';
@@ -50,10 +51,18 @@ export async function signIn(_returnTo?: string): Promise<boolean> {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ code, verifier }),
   });
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the Worker's /auth/native/exchange response
-  const body = (await res.json().catch(() => ({}))) as { token?: string; error?: string };
-  if (!body.token) {
-    throw new Error(body.error ?? 'Sign-in failed');
+  if (!res.ok) {
+    throw new Error(await responseError(res, 'Sign-in failed'));
+  }
+  const body: unknown = await res.json().catch(() => null);
+  if (
+    !body ||
+    typeof body !== 'object' ||
+    !('token' in body) ||
+    typeof body.token !== 'string' ||
+    !body.token
+  ) {
+    throw new Error('Sign-in failed');
   }
   stored = Promise.resolve(body.token);
   await SecureStore.setItemAsync(TOKEN_KEY, body.token);

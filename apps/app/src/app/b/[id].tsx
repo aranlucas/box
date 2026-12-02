@@ -5,7 +5,8 @@ import { Text, View } from 'react-native';
 import { isApiError, type Box } from '@/lib/api';
 import { queries } from '@/lib/queries';
 import { BoxEditor, type Fresh } from '@/ui/box-editor';
-import { Banner, BoxKicker, Button, Card, LoadingScreen, Screen, styles } from '@/ui/components';
+import { Banner, BoxKicker, Button, Card, LoadingScreen, Screen } from '@/ui/components';
+import { styles } from '@/ui/styles';
 import { Photos } from '@/ui/photos';
 
 export default function BoxScreen() {

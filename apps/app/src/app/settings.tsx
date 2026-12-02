@@ -15,7 +15,8 @@ import { confirm } from '@/lib/confirm';
 import { queries } from '@/lib/queries';
 import { useEnterHouse, useSession, useSignOut } from '@/lib/session';
 import { count } from '@/lib/util';
-import { Banner, Button, Card, LinkButton, LoadingScreen, Screen, styles } from '@/ui/components';
+import { Banner, Button, Card, LinkButton, LoadingScreen, Screen } from '@/ui/components';
+import { styles } from '@/ui/styles';
 import { FormField } from '@/ui/form-field';
 import { PrinterBar } from '@/ui/printer-bar';
 import { colors, space } from '@/ui/theme';
@@ -236,14 +237,8 @@ function Invites({ house, pending }: { house: House; pending: PendingInvite[] })
 }
 
 function NewHouse() {
-  const enterHouse = useEnterHouse();
+  const create = useEnterHouse(api.createHouse);
   const form = useForm({ defaultValues: { name: '' }, mode: 'onChange' });
-  const create = useMutation({
-    mutationFn: async (name: string) => {
-      await enterHouse(await api.createHouse(name));
-      router.replace('/');
-    },
-  });
   const submit = () => {
     void form.handleSubmit(({ name }) => {
       create.mutate(name.trim());

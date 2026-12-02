@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Modal, StyleSheet, Text, View } from 'react-native';
 
@@ -7,7 +7,8 @@ import { connectPrinter, disconnectPrinter, usePrinter } from '@/lib/printer';
 import { queries } from '@/lib/queries';
 import { isReady } from '@/lib/store';
 
-import { Button, Card, IconButton, LinkButton, styles } from './components';
+import { Button, Card, IconButton, LinkButton } from './components';
+import { styles } from './styles';
 import { colors, radius, space } from './theme';
 
 /** What printing a label for `houseId` would use right now: this device's printer, or one elsewhere in the house. */
@@ -141,52 +142,61 @@ export function PrinterBar({
 }) {
   const { printer, via } = usePrinting(houseId);
   useQuery(queries.printerReconnect());
-  const connect = useMutation({ mutationFn: connectPrinter });
 
   return (
     <View style={s.bar}>
-      {isReady(printer.status) ? (
-        <>
-          <View style={s.row}>
-            <Status
-              on
-              label={
-                printer.status === 'printing'
-                  ? `Printing on ${printer.name}…`
-                  : `Printer: ${printer.name}`
-              }
-            />
-            <LinkButton label="Disconnect" onPress={disconnectPrinter} />
-          </View>
-          <Text style={s.help}>{HELP.shared}</Text>
-        </>
-      ) : (
-        <>
-          <View style={s.row}>
-            {printer.status === 'connecting' ? <Status on={false} label="Connecting…" /> : null}
-            {printer.status !== 'connecting' && via ? (
-              <Status on label={`Print via ${via.device_name}`} />
-            ) : null}
-            {printer.status === 'disconnected' ? (
-              <Button
-                label={via ? 'Connect one here instead' : 'Connect printer'}
-                variant="secondary"
-                onPress={() => {
-                  connect.mutate({});
-                }}
-              />
-            ) : null}
-          </View>
-          {via ? null : (
-            <Text style={s.help}>
-              {printer.status === 'unsupported' ? HELP.unsupported : HELP.connect}
-            </Text>
-          )}
-        </>
-      )}
+      <PrinterConnection printer={printer} via={via} />
       {printer.error ? <Text style={styles.error}>{printer.error}</Text> : null}
       {showTable ? <HouseholdTable houseId={houseId} /> : null}
     </View>
+  );
+}
+
+function PrinterConnection({
+  printer,
+  via,
+}: Pick<ReturnType<typeof usePrinting>, 'printer' | 'via'>) {
+  if (isReady(printer.status)) {
+    return (
+      <>
+        <View style={s.row}>
+          <Status
+            on
+            label={
+              printer.status === 'printing'
+                ? `Printing on ${printer.name}…`
+                : `Printer: ${printer.name}`
+            }
+          />
+          <LinkButton label="Disconnect" onPress={disconnectPrinter} />
+        </View>
+        <Text style={s.help}>{HELP.shared}</Text>
+      </>
+    );
+  }
+  return (
+    <>
+      <View style={s.row}>
+        {printer.status === 'connecting' ? <Status on={false} label="Connecting…" /> : null}
+        {printer.status !== 'connecting' && via ? (
+          <Status on label={`Print via ${via.device_name}`} />
+        ) : null}
+        {printer.status === 'disconnected' ? (
+          <Button
+            label={via ? 'Connect one here instead' : 'Connect printer'}
+            variant="secondary"
+            onPress={() => {
+              void connectPrinter();
+            }}
+          />
+        ) : null}
+      </View>
+      {via ? null : (
+        <Text style={s.help}>
+          {printer.status === 'unsupported' ? HELP.unsupported : HELP.connect}
+        </Text>
+      )}
+    </>
   );
 }
 

@@ -8,7 +8,9 @@ import { refreshHouseBoxes } from '@/lib/boxes';
 import { takeBoxPhoto } from '@/lib/photo';
 import { queries } from '@/lib/queries';
 import { useSession } from '@/lib/session';
-import { Banner, Button, LoadingScreen, Screen, styles } from '@/ui/components';
+import { errorMessage } from '@/lib/util';
+import { Banner, Button, LoadingScreen, Screen } from '@/ui/components';
+import { styles } from '@/ui/styles';
 import { colors, space } from '@/ui/theme';
 
 export default function NewBoxScreen() {
@@ -35,8 +37,8 @@ export default function NewBoxScreen() {
 
 function NewBox({ house }: { house: House }) {
   const qc = useQueryClient();
-  // Kept so a failed upload can be retried without retaking the photo.
-  const [photo, setPhoto] = useState<FormDataPhoto>();
+  const [picking, setPicking] = useState<'camera' | 'library'>();
+  const [pickError, setPickError] = useState<string>();
 
   const upload = useMutation({
     mutationFn: (taken: FormDataPhoto) => api.createBox(house.id, taken),
@@ -49,18 +51,20 @@ function NewBox({ house }: { house: House }) {
       });
     },
   });
-  const pick = useMutation({
-    mutationFn: takeBoxPhoto,
-    onSuccess: (taken) => {
-      // Closed the camera without taking one
-      if (!taken) {
-        return;
+  async function pick(source: 'camera' | 'library') {
+    setPicking(source);
+    setPickError(undefined);
+    try {
+      const taken = await takeBoxPhoto(source);
+      if (taken) {
+        upload.mutate(taken);
       }
-      setPhoto(taken);
-      upload.mutate(taken);
-    },
-  });
-  const problem = pick.error ?? upload.error;
+    } catch (error) {
+      setPickError(errorMessage(error));
+    }
+    setPicking(undefined);
+  }
+  const problem = pickError ?? upload.error?.message;
 
   if (upload.isPending) {
     return (
@@ -83,29 +87,33 @@ function NewBox({ house }: { house: House }) {
         visible.
       </Text>
       <Text style={styles.muted}>Adding to {house.name}</Text>
-      {problem ? <Banner tone="error">{problem.message}</Banner> : null}
-      {upload.isError && photo ? (
+      {problem ? <Banner tone="error">{problem}</Banner> : null}
+      {upload.isError ? (
         <Button
           label="Retry upload"
+          disabled={!!picking}
           onPress={() => {
-            upload.mutate(photo);
+            setPickError(undefined);
+            upload.mutate(upload.variables);
           }}
         />
       ) : null}
       <Button
         label="Take photo"
         big
-        busy={pick.isPending && pick.variables === 'camera'}
+        busy={picking === 'camera'}
+        disabled={!!picking}
         onPress={() => {
-          pick.mutate('camera');
+          void pick('camera');
         }}
       />
       <Button
         label="Choose from photos"
         variant="secondary"
-        busy={pick.isPending && pick.variables === 'library'}
+        busy={picking === 'library'}
+        disabled={!!picking}
         onPress={() => {
-          pick.mutate('library');
+          void pick('library');
         }}
       />
     </Screen>

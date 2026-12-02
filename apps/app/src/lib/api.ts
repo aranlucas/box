@@ -16,6 +16,7 @@ import type { LabelInput } from '@box/label';
 
 import { authHeader } from './auth';
 import { API_BASE, publicOrigin } from './config';
+import { responseError } from './response';
 
 export type * from '@box/api';
 
@@ -49,12 +50,11 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers.set('content-type', 'application/json');
   }
   const res = await fetch(`${API_BASE}/api${path}`, { ...init, headers });
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the one place the app takes the Worker at its word
-  const body = (await res.json().catch(() => ({}))) as T & { error?: string };
   if (!res.ok) {
-    throw new ApiError(res.status, body.error ?? `Request failed (${res.status})`);
+    throw new ApiError(res.status, await responseError(res, `Request failed (${res.status})`));
   }
-  return body;
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the one place the app takes the Worker at its word
+  return (await res.json()) as T;
 }
 
 const json = (method: string, data: unknown): RequestInit => ({
