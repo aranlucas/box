@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.7.1](https://github.com/aranlucas/box/compare/v1.7.0...v1.7.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **app:** resolve React Doctor findings ([#29](https://github.com/aranlucas/box/issues/29)) ([e6cd230](https://github.com/aranlucas/box/commit/e6cd230c1e969ab8471b02f4a48e1eb99fe823bb))
+* keep the house name visible during entry ([#27](https://github.com/aranlucas/box/issues/27)) ([359f499](https://github.com/aranlucas/box/commit/359f4997a3ef5c59cf1bb72a58c3b22afdcb7827))
+
 ## [1.7.0](https://github.com/aranlucas/box/compare/v1.6.0...v1.7.0) (2026-11-19)
 
 
