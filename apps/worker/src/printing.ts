@@ -136,7 +136,10 @@ printingRoutes.post('/print-jobs', requireHouse, async (c) => {
       "INSERT INTO print_jobs (id, house_id, label, requested_by, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'queued', ?, ?)",
     ).bind(id, houseId, JSON.stringify(request.label), request.deviceId, now, now),
   ]);
-  return c.json<{ job: PrintJob }>({ job: { id, status: 'queued', error: null, via } }, 201);
+  return c.json<{ job: PrintJob }>(
+    { job: { id, status: 'queued', claimed: false, error: null, via } },
+    201,
+  );
 });
 
 /** Why a job that is still open has to be given up on; expiry is computed on read, so there is no cron. */
@@ -163,11 +166,13 @@ printingRoutes.get('/print-jobs/:id', requireHouse, async (c) => {
     return c.json({ error: 'Not found' }, 404);
   }
   const { id, via } = job;
+  // Only queued jobs can expire without a host ever claiming them.
+  const claimed = job.status !== 'queued';
   const expired = expiry(job, Date.now());
   return c.json<{ job: PrintJob }>({
     job: expired
-      ? { id, via, status: 'failed', error: expired }
-      : { id, via, status: job.status, error: job.error },
+      ? { id, via, claimed, status: 'failed', error: expired }
+      : { id, via, claimed, status: job.status, error: job.error },
   });
 });
 
