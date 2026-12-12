@@ -173,18 +173,30 @@ async function printRemote(label: LabelInput, houseId: string, deviceId: string)
     let job = await api.createPrintJob(houseId, deviceId, label);
     const queuedVia = job.via;
     const deadline = Date.now() + JOB_TIMEOUT_MS;
+    const unconfirmed = (reason: string) =>
+      new Error(
+        `${reason.replace(/\.$/, '')}. The label for box #${label.number} may have printed. Check the printer before trying again.`,
+      );
     // A plain loop rather than a polled query: the caller is a mutation awaiting one job's outcome.
     while (job.status === 'queued' || job.status === 'printing') {
-      if (Date.now() > deadline) {
-        throw new Error('The printer did not respond in time.');
+      if (Date.now() >= deadline) {
+        throw unconfirmed('The printer did not respond in time.');
       }
       // oxlint-disable-next-line no-await-in-loop -- polling: each round waits for the one before
       await sleep(JOB_POLL_MS);
-      // oxlint-disable-next-line no-await-in-loop -- as above
-      job = await api.getPrintJob(houseId, job.id);
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- as above
+        job = await api.getPrintJob(houseId, job.id);
+      } catch (error) {
+        // A lost fetch response says nothing about the print. Retry only the status read.
+        if (!(error instanceof TypeError)) {
+          throw unconfirmed(errorMessage(error));
+        }
+      }
     }
     if (job.status === 'failed') {
-      throw new Error(job.error ?? 'Printing failed.');
+      const reason = job.error ?? 'Printing failed.';
+      throw job.claimed ? unconfirmed(reason) : new Error(reason);
     }
     return job.via ?? queuedVia ?? 'another device';
   } catch (error) {

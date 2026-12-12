@@ -44,6 +44,8 @@ export type PrintJobStatus = 'queued' | 'printing' | 'done' | 'failed';
 export type PrintJob = {
   id: string;
   status: PrintJobStatus;
+  /** Whether a host took the job, even if it has since disconnected. */
+  claimed: boolean;
   error: string | null;
   via: string | null;
 };
