@@ -1,6 +1,6 @@
 {
   "name": "@box/app",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "main": "index.js",
   "dependencies": {
     "@box/api": "workspace:*",
