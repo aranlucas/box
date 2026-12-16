@@ -67,7 +67,7 @@ EXPO_PUBLIC_API_URL=http://10.0.2.2:8788 pnpm --filter @box/app android
 
 Build a release APK with `pnpm --filter @box/app build:android`. The APK lands at `apps/app/android/app/build/outputs/apk/release/app-release.apk`. For an ARM64-only build, set `ORG_GRADLE_PROJECT_reactNativeArchitectures=arm64-v8a`.
 
-The native app defaults to `https://bx.aranlucas.workers.dev`. Set `EXPO_PUBLIC_API_URL` at build time to use another Worker. When testing against a local API, set `EXPO_PUBLIC_PUBLIC_ORIGIN` to a reachable public origin if you need to scan printed labels. Local and CI builds are signed with the Expo template's public debug key, so treat them as test builds. Published releases are signed with Box's production key; see [CI and releases](#ci-and-releases).
+The native app defaults to `https://bx.aranlucas.workers.dev`. Set `EXPO_PUBLIC_API_URL` at build time to use another Worker. When testing against a local API, set `EXPO_PUBLIC_PUBLIC_ORIGIN` to a reachable public origin if you need to scan printed labels. Local and CI builds are signed with the Expo template's public debug key, so treat them as test builds. Published releases are signed with Box's production key; see [CI and releases](#ci-and-releases). Android won't install a test build over a release, or a release over a test build. Uninstall the other one first, which clears the phone's sign-in and saved settings, or test on another device or an emulator.
 
 </details>
 
