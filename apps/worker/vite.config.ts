@@ -12,8 +12,6 @@ export default defineConfig(({ command }) => ({
     __BX_OIDC_ISSUER__: JSON.stringify(
       command === 'serve' ? (process.env.BX_OIDC_ISSUER ?? '') : '',
     ),
-    // Dev-only routes (dev-login) are compiled out of production builds.
-    __BX_DEV__: JSON.stringify(command === 'serve'),
   },
   plugins: [
     cloudflare({

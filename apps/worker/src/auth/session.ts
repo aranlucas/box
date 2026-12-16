@@ -1,79 +1,73 @@
 import type { User } from '@box/api';
 import { env } from 'cloudflare:workers';
 import type { Context } from 'hono';
-import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
-import { randomToken, sha256Hex } from '../util.ts';
-
+import { betterAuth } from 'better-auth';
+import { bearer } from 'better-auth/plugins';
+import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { drizzle } from 'drizzle-orm/d1';
+import * as schema from './schema.ts';
+import { allowed, PROVIDER, upstream } from './upstream-auth.ts';
+import { PUBLIC_ORIGIN, randomToken } from '../util.ts';
 export type { User };
 
-const SESSION_COOKIE = 'bx_session';
-const DAY = 24 * 60 * 60 * 1000;
-const TTL = 90 * DAY;
-const SLIDE_BELOW = 60 * DAY;
-
-/** Creates a session and returns the raw token (only its hash is stored). */
-export async function createSession(userId: string): Promise<string> {
-  const token = randomToken();
-  const now = Date.now();
-  await env.DB.prepare(
-    'INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)',
-  )
-    .bind(await sha256Hex(token), userId, now + TTL, now)
-    .run();
-  return token;
+const hasSubjects = (value?: string) => value?.split(',').some((s) => s.trim());
+const validSecret = (value?: string) => (value?.length ?? 0) >= 32;
+export function configured() {
+  return !!(
+    validSecret(env.BETTER_AUTH_SECRET) &&
+    env.AUTH_CLIENT_ID &&
+    env.AUTH_CLIENT_SECRET &&
+    hasSubjects(env.AUTH_ALLOWED_SUBS)
+  );
 }
-
-export function setSessionCookie(c: Context, token: string) {
-  setCookie(c, SESSION_COOKIE, token, {
-    httpOnly: true,
-    secure: true,
-    sameSite: 'Lax',
-    path: '/',
-    maxAge: TTL / 1000,
+export function auth(signIn = false) {
+  if (!configured()) {
+    throw new Error('Missing Box authentication configuration');
+  }
+  // Session reads stay local even when discovery is unavailable.
+  return betterAuth({
+    baseURL: PUBLIC_ORIGIN,
+    secret: env.BETTER_AUTH_SECRET,
+    database: drizzleAdapter(drizzle(env.DB), { provider: 'sqlite', schema }),
+    account: {
+      encryptOAuthTokens: true,
+      accountLinking: { enabled: false, disableImplicitLinking: true },
+    },
+    session: { expiresIn: 90 * 86400, disableSessionRefresh: true },
+    emailAndPassword: { enabled: false },
+    plugins: [
+      bearer({ requireSignature: true }),
+      ...(signIn
+        ? [upstream(env.AUTH_CLIENT_ID, env.AUTH_CLIENT_SECRET, env.AUTH_ALLOWED_SUBS)]
+        : []),
+    ],
   });
 }
 
-/** The session token: a bearer token from the native app, or the web cookie. */
-function tokenFrom(c: Context): string | undefined {
-  const auth = c.req.header('authorization');
-  return auth?.startsWith('Bearer ') ? auth.slice(7).trim() : getCookie(c, SESSION_COOKIE);
-}
-
-/** Resolves the signed-in user from the session cookie or bearer token; slides the expiry. */
-export async function userFromRequest(c: Context): Promise<User | null> {
-  const token = tokenFrom(c);
-  if (!token) {
+export async function resolveUser(headers: Headers, sync = false): Promise<User | null> {
+  if (!configured() || (!headers.has('authorization') && !headers.has('cookie'))) {
     return null;
   }
-  const hash = await sha256Hex(token);
-  const row = await env.DB.prepare(
-    `SELECT u.id, u.email, u.name, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`,
+  const session = await auth().api.getSession({ headers });
+  if (!session) {
+    return null;
+  }
+  const sub = await env.DB.prepare(
+    'SELECT account_id FROM account WHERE user_id=? AND provider_id=?',
   )
-    .bind(hash)
-    .first<User & { expires_at: number }>();
-  if (!row) {
+    .bind(session.user.id, PROVIDER)
+    .first<string>('account_id');
+  if (!sub || !allowed(env.AUTH_ALLOWED_SUBS, sub)) {
     return null;
   }
-  const { expires_at, ...user } = row;
-  const now = Date.now();
-  if (expires_at <= now) {
-    await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(hash).run();
-    return null;
-  }
-  if (expires_at - now < SLIDE_BELOW) {
-    await env.DB.prepare('UPDATE sessions SET expires_at = ? WHERE token_hash = ?')
-      .bind(now + TTL, hash)
+  if (sync) {
+    await env.DB.prepare(`INSERT INTO users (id,auth_sub,email,name,created_at) VALUES (?,?,?,?,?)
+ ON CONFLICT(auth_sub) DO UPDATE SET email=excluded.email,name=excluded.name`)
+      .bind(randomToken(12), sub, session.user.email, session.user.name, Date.now())
       .run();
   }
-  return user;
+  return env.DB.prepare('SELECT id,email,name FROM users WHERE auth_sub=?').bind(sub).first<User>();
 }
-
-export async function endSession(c: Context) {
-  const token = tokenFrom(c);
-  if (token) {
-    await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?')
-      .bind(await sha256Hex(token))
-      .run();
-  }
-  deleteCookie(c, SESSION_COOKIE, { path: '/', secure: true });
+export function userFromRequest(c: Context) {
+  return resolveUser(c.req.raw.headers);
 }
