@@ -25,13 +25,13 @@ Box turns a photo of an open moving box into a searchable inventory and a printa
 
 One device can share the printer with the whole house, including iPhones running Box in Safari. Leave Box open on the connected device while it shares. Other members can choose **Print label via** that device.
 
-Creating, searching, editing, and printing require house membership. Public box links no longer grant access. Printed box and bag QR codes keep their URLs. Sign in with shared Auth to return to the scanned label. Only house members can read the contents, notes or photos, including direct photo URLs. The operator must provision each new reader in the auth repo with `pnpm run create-user user@example.test "Name"`, add their shared user ID to the Worker’s `AUTH_ALLOWED_SUBS`, then have a house owner invite them. Search ranks keyword matches first and uses OpenAI embeddings for related results. Box sends search queries, titles, rooms, and item names to OpenAI for semantic search and caches the box embeddings in D1.
+Creating, searching, editing, and printing require house membership. Public box links no longer grant access. Printed box and bag QR codes keep their URLs. Sign in with shared Auth to return to the scanned label. Only house members can read the contents, notes or photos, including direct photo URLs. Anyone with a shared Auth account can sign in, but sees no house until a house owner invites them. To add a reader, the operator provisions them in the auth repo with `pnpm run create-user user@example.test "Name"`, then a house owner invites them. Search ranks keyword matches first and uses OpenAI embeddings for related results. Box sends search queries, titles, rooms, and item names to OpenAI for semantic search and caches the box embeddings in D1.
 
 ## Configure sign-in
 
 For a new deployment, create a confidential Box web client in [Auth’s operator console](https://auth.aranlucas.workers.dev/account/operator) with the authorization code grant, HTTP Basic, scopes `openid profile email`, and only `https://bx.aranlucas.workers.dev/api/auth/callback/sidequest` as the callback. Logout is local. Android uses the same Worker client. The app receives a one-time code at `boxes://auth` and proves possession of its verifier to obtain a signed Better Auth bearer token.
 
-Set Worker secrets `AUTH_CLIENT_ID`, `AUTH_CLIENT_SECRET`, a fresh `BETTER_AUTH_SECRET` (generate with `openssl rand -hex 32`) and `AUTH_ALLOWED_SUBS` (comma-separated exact shared user IDs, including existing members). Missing configuration blocks sign-in. Removing a subject blocks access on the next request. There is no public registration or development login.
+Set Worker secrets `AUTH_CLIENT_ID`, `AUTH_CLIENT_SECRET` and a fresh `BETTER_AUTH_SECRET` (generate with `openssl rand -hex 32`). Missing configuration blocks sign-in. Shared Auth decides who has an account, and house membership decides what each person sees. Removing someone from a house blocks their access to it on the next request. There is no public registration or development login.
 
 For existing deployments, follow the [Better Auth upgrade](#better-auth-upgrade-migrations-0005-and-0006). **Everyone signs in again once.** Pending sign-ins and native codes expire at cutover. Existing Box users, house memberships and inventory stay intact because the Sidequest account ID matches `users.auth_sub`. No identity conversion is needed.
 
@@ -96,15 +96,15 @@ A database last migrated before 2.0 has two pending migrations. Apply both, then
 - [Migration 0005](apps/worker/migrations/0005_bags.sql) adds bags. It is additive. Workers built from 1.8.0 onward already query `bags` and `items.bag_id`, so without it they fail to open or search boxes. Applying 0005 on its own is safe at any time.
 - [Migration 0006](apps/worker/migrations/0006_better_auth.sql) replaces the old session, pending sign-in and native code tables with the Better Auth schema. The previous Worker stops signing people in once it runs, and the new Worker requires it.
 
-`AUTH_ALLOWED_SUBS` is a required secret, so deploys of the new Worker fail until it is set. That keeps Workers Builds from shipping it before 0006. Setting the secret lets the next build deploy, so set it only when you are ready to cut over.
+Workers Builds does not apply D1 migrations, and nothing stops it from deploying the new Worker before 0006. Apply the migrations first, then push or retry the build.
 
-1. On the production client, add `https://bx.aranlucas.workers.dev/api/auth/callback/sidequest`. Set the Worker secrets `AUTH_CLIENT_ID`, `AUTH_CLIENT_SECRET` and `BETTER_AUTH_SECRET`, then `AUTH_ALLOWED_SUBS` last.
+1. On the production client, add `https://bx.aranlucas.workers.dev/api/auth/callback/sidequest`. Set the Worker secrets `AUTH_CLIENT_ID`, `AUTH_CLIENT_SECRET` and `BETTER_AUTH_SECRET`.
 2. Record a D1 Time Travel bookmark with `cf d1 time-travel get-bookmark <database ID>`, using the ID in the `migrate` script of [`apps/worker/package.json`](apps/worker/package.json).
 3. Run `pnpm --filter @box/worker migrate`. It applies 0005 and then 0006. Check that `d1_migrations` lists both.
 4. Deploy at once: retry the latest Workers Build for `main`, or run `pnpm build:web` followed by `pnpm --filter @box/worker exec cf deploy --no-provision`.
 5. Sign in on web and Android and open an existing house. Then remove the old `/auth/callback` from the client.
 
-To roll back, restore D1 with `cf d1 time-travel restore <database ID> --bookmark <bookmark>` and redeploy the earlier Worker version that matches it. **Rolling back only the Worker is insufficient**, because the old Worker cannot use the 0006 schema.
+To roll back, restore D1 with `cf d1 time-travel restore <database ID> --bookmark <bookmark>` and redeploy the earlier Worker version that matches it. If you already removed the old callback, add it back. **Rolling back only the Worker is insufficient**, because the old Worker cannot use the 0006 schema.
 
 #### Routine deployments
 
@@ -124,7 +124,7 @@ A single deployment can briefly mix HTML and asset requests across versions whil
 
 Treat these as two separate deployments. The default Workers Builds command runs a single deployment per push, so run the staged releases separately from automatic builds.
 
-For your own deployment, create a D1 database and R2 bucket. Update [`cloudflare.config.ts`](apps/worker/cloudflare.config.ts) with your Worker and bindings, and point the migration scripts at your D1 database. Set your public origin in the Worker and native app, configure the OIDC issuer and callback, and provision the Worker secrets `AUTH_CLIENT_ID`, `AUTH_CLIENT_SECRET`, `BETTER_AUTH_SECRET`, `AUTH_ALLOWED_SUBS` and `OPENAI_API_KEY`.
+For your own deployment, create a D1 database and R2 bucket. Update [`cloudflare.config.ts`](apps/worker/cloudflare.config.ts) with your Worker and bindings, and point the migration scripts at your D1 database. Set your public origin in the Worker and native app, configure the OIDC issuer and callback, and provision the Worker secrets `AUTH_CLIENT_ID`, `AUTH_CLIENT_SECRET`, `BETTER_AUTH_SECRET` and `OPENAI_API_KEY`.
 
 After the first sign-in, seed the first owner in D1 by inserting a row into `members` with `house_id='HOME0000'`, the signed-in account’s `users.id` as `user_id`, `role='owner'`, and the current Unix time in milliseconds as `created_at`.
 

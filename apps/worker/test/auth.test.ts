@@ -1,5 +1,5 @@
 import { expect, test, describe } from 'vitest';
-import { allowed, ISSUER } from '../src/auth/upstream-auth.ts';
+import { ISSUER } from '../src/auth/upstream-auth.ts';
 import { s256, safeReturnPath } from '../src/util.ts';
 describe('safeReturnPath', () => {
   test('keeps same-origin paths', () => expect(safeReturnPath('/b/X')).toBe('/b/X'));
@@ -27,10 +27,6 @@ test('s256 matches the RFC 7636 test vector', async () => {
   );
 });
 
-test('only exact, explicitly configured subjects are accepted', () => {
+test('trusts only the shared Auth issuer', () => {
   expect(ISSUER).toBe('https://auth.aranlucas.workers.dev/api/auth');
-  expect(allowed(undefined, 'alice')).toBe(false);
-  expect(allowed(' , ', '')).toBe(false);
-  expect(allowed('alice,bob', 'ali')).toBe(false);
-  expect(allowed('alice, bob', 'bob')).toBe(true);
 });

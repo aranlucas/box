@@ -20,7 +20,6 @@ const CLIENT_ID = /AUTH_CLIENT_ID=(.*)/.exec(vars)[1].trim();
 const CLIENT_SECRET = /AUTH_CLIENT_SECRET=(.*)/.exec(vars)[1].trim();
 assert.equal(CLIENT_ID, 'test-client', 'Use test/dev.vars for the mock identity provider');
 assert.ok(CLIENT_SECRET === 'test-secret', 'Use only the test client secret');
-const subjects = /AUTH_ALLOWED_SUBS=(.*)/.exec(vars)[1].trim().split(',');
 const persist = mkdtempSync(join(tmpdir(), 'bx-api-check-'));
 
 // ---- Fake OIDC provider (stands in for auth.aranlucas.workers.dev) -------------------------
@@ -274,7 +273,6 @@ try {
       { encoding: 'utf8' },
     );
   for (const sub of [
-    'denied',
     'issuer',
     'audience',
     'signature',
@@ -289,7 +287,6 @@ try {
     'discovery',
   ]) {
     await check(`reject ${sub} before persistence`, async () => {
-      assert.equal(subjects.includes(sub), sub !== 'denied');
       const before = counts();
       const calls = stats.userInfoCalls;
       if (sub === 'algorithm') {
@@ -423,6 +420,17 @@ try {
   await check('listing without membership is forbidden', async () => {
     assert.equal((await call('GET', '/api/boxes', { token: C, house: 'HOME0000' })).status, 403);
     assert.equal((await call('GET', '/api/boxes', { token: C })).status, 400);
+  });
+
+  await check('any shared Auth user can sign in but sees no house until invited', async () => {
+    const newcomer = await login('newcomer');
+    const me = await call('GET', '/api/me', { token: newcomer });
+    assert.equal(me.status, 200);
+    assert.deepEqual(me.data.houses, []);
+    assert.equal(
+      (await call('GET', '/api/boxes', { token: newcomer, house: 'HOME0000' })).status,
+      403,
+    );
   });
 
   let garage, garageBox;
