@@ -107,7 +107,28 @@ authRoutes.post('/auth/native/exchange', async (c) => {
   return c.json({ error: 'Invalid or expired code' }, 400);
 });
 authRoutes.post('/auth/logout', async (c) => {
-  const res = await auth().api.signOut({ headers: c.req.raw.headers, asResponse: true });
-  cookies(c, res);
-  return c.json({ ok: res.ok }, res.ok ? 200 : 400);
+  const failed = () => c.json({ error: 'Could not confirm sign-out. Please try again.' }, 503);
+  try {
+    const { api } = auth();
+    const headers = c.req.raw.headers;
+    const current = await api.getSession({ headers, query: { disableCookieCache: true } });
+    const res = await api.signOut({ headers, asResponse: true });
+    if (!res.ok) {
+      return failed();
+    }
+    // Better Auth can report success and clear the cookie even if deletion failed.
+    // Keep the credential available for retry until D1 confirms revocation.
+    if (current) {
+      const active = await env.DB.prepare('SELECT 1 FROM session WHERE token=? AND expires_at>?')
+        .bind(current.session.token, Date.now())
+        .first();
+      if (active) {
+        return failed();
+      }
+    }
+    cookies(c, res);
+    return c.json({ ok: true });
+  } catch {
+    return failed();
+  }
 });
