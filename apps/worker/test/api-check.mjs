@@ -28,7 +28,7 @@ const { publicKey, privateKey } = await generateKeyPair('RS256');
 const jwk = { ...(await exportJWK(publicKey)), kid: 'test', alg: 'RS256', use: 'sig' };
 const b64url = (buf) => buf.toString('base64url');
 const s256 = (v) => b64url(createHash('sha256').update(v).digest());
-const issued = new Map(); // code -> { nonce, challenge, sub, name }
+const issued = new Map(); // code -> { nonce, challenge, sub, name, scope }
 const profiles = new Map();
 const discovery = {
   userinfo_endpoint: `${ISSUER}/oauth2/userinfo`,
@@ -91,7 +91,7 @@ const oidc = createServer(async (req, res) => {
       name: grant.name,
       email: `${grant.sub}@example.test`,
     });
-    sendJson(res, { id_token, access_token, token_type: 'Bearer' });
+    sendJson(res, { id_token, access_token, token_type: 'Bearer', scope: grant.scope });
   } else if (req.url === '/api/auth/oauth2/userinfo') {
     const profile = profiles.get(req.headers.authorization);
     sendJson(res, profile ?? { error: 'invalid_token' }, profile ? 200 : 401);
@@ -183,7 +183,14 @@ const cookieFrom = (res, name) => {
   return hit ? hit.split(';')[0] : null;
 };
 /** Runs /auth/login → (fake provider) → /auth/callback. Returns the callback response. */
-async function oidcFlow({ sub, name, nativeChallenge, sendStateCookie = true, returnTo = '/b/X' }) {
+async function oidcFlow({
+  sub,
+  name,
+  nativeChallenge,
+  scope = 'openid profile email',
+  sendStateCookie = true,
+  returnTo = '/b/X',
+}) {
   const qs = nativeChallenge
     ? `?native_challenge=${nativeChallenge}`
     : `?return=${encodeURIComponent(returnTo)}`;
@@ -193,6 +200,7 @@ async function oidcFlow({ sub, name, nativeChallenge, sendStateCookie = true, re
   assert.equal(auth.origin + auth.pathname, `${ISSUER}/oauth2/authorize`);
   const code = b64url(randomBytes(16));
   issued.set(code, {
+    scope,
     nonce: auth.searchParams.get('nonce'),
     challenge: auth.searchParams.get('code_challenge'),
     sub,
@@ -577,6 +585,19 @@ try {
       assert.equal(response.headers.get('location'), returnTo === path ? path : '/');
     }
   });
+
+  await check(
+    'a reduced grant issues neither a web session nor a native exchange code',
+    async () => {
+      const grant = { sub: 'limited', name: 'Limited', scope: 'openid' };
+      const web = await oidcFlow(grant);
+      assert.equal(web.headers.get('location'), '/?auth_error=sign_in_failed');
+      assert.equal(cookieFrom(web, 'bx_session'), null);
+      const native = await oidcFlow({ ...grant, nativeChallenge: s256(b64url(randomBytes(32))) });
+      assert.equal(native.headers.get('location'), 'boxes://auth?error=sign_in_failed');
+      assert.equal(cookieFrom(native, 'bx_session'), null);
+    },
+  );
 
   await check('web sign-in: callback verifies the ID token and sets a session cookie', async () => {
     const cb = await oidcFlow({ sub: 'oidc-web', name: 'Web Person' });

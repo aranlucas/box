@@ -53,6 +53,7 @@ const json = (body: unknown, status = 200) =>
 /** A fake auth service: discovery, token and userinfo endpoints, recording every call. */
 let signingKey: CryptoKey;
 function fakeAuthService(opts: {
+  scope?: string | null;
   issuer?: string;
   alg?: string;
   key?: CryptoKey;
@@ -99,6 +100,7 @@ function fakeAuthService(opts: {
         json({
           access_token: 'at',
           token_type: 'Bearer',
+          scope: opts.scope === null ? undefined : (opts.scope ?? 'openid profile email'),
           expires_in: 3600,
           id_token: await opts.idToken(),
         })
@@ -182,6 +184,17 @@ describe('sign-in with the auth service', () => {
     });
     expect(callTo('/oauth2/userinfo').headers.get('authorization')).toBe('Bearer at');
   });
+
+  test.each([null, 'openid', 'profile email', 'openid email', 'openid profile'])(
+    'rejects incomplete scope %s before UserInfo',
+    async (scope) => {
+      const { calls, fetchImpl } = fakeAuthService({ scope, idToken: () => sign({ nonce: 'n1' }) });
+      await expect(
+        completeSignIn(await authServer(fetchImpl), CLIENT, callback({}), PENDING, fetchImpl),
+      ).rejects.toThrow(/scope/);
+      expect(calls.some((c) => c.url.endsWith('/userinfo'))).toBe(false);
+    },
+  );
 
   test.each([
     ['another subject', () => json({ sub: 'someone-else' })],
@@ -270,7 +283,8 @@ describe('sign-in with the auth service', () => {
   test('rejects a missing ID token before userinfo', async () => {
     const { fetchImpl, calls } = fakeAuthService({
       idToken: () => sign({}),
-      token: () => json({ access_token: 'at', token_type: 'Bearer' }),
+      token: () =>
+        json({ access_token: 'at', token_type: 'Bearer', scope: 'openid profile email' }),
     });
     await expect(
       completeSignIn(await authServer(fetchImpl), CLIENT, callback({}), PENDING, fetchImpl),

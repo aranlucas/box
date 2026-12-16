@@ -6,7 +6,7 @@ import { PUBLIC_ORIGIN } from '../util.ts';
 declare const __BX_OIDC_ISSUER__: string;
 export const ISSUER = __BX_OIDC_ISSUER__ || 'https://auth.aranlucas.workers.dev/api/auth';
 export const REDIRECT_URI = `${PUBLIC_ORIGIN}/auth/callback`;
-const SCOPE = 'openid profile email';
+const SCOPES = ['openid', 'profile', 'email'];
 
 export type Identity = { sub: string; email?: string; name?: string };
 export type OidcClient = { clientId: string; clientSecret: string };
@@ -79,7 +79,7 @@ export async function authorizeUrl(
     response_type: 'code',
     client_id: client.clientId,
     redirect_uri: REDIRECT_URI,
-    scope: SCOPE,
+    scope: SCOPES.join(' '),
     state: p.state,
     nonce: p.nonce,
     code_challenge: await oauth.calculatePKCECodeChallenge(p.verifier),
@@ -119,6 +119,10 @@ export async function completeSignIn(
   const claims = oauth.getValidatedIdTokenClaims(tokens);
   if (!claims) {
     throw new Error('The auth service returned no ID token');
+  }
+  const granted = new Set(tokens.scope?.split(' '));
+  if (!SCOPES.every((scope) => granted.has(scope))) {
+    throw new Error('The auth service did not grant all requested scopes');
   }
   const profile = await oauth.userInfoRequest(
     as,
