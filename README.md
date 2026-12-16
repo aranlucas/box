@@ -25,7 +25,7 @@ Box turns a photo of an open moving box into a searchable inventory and a printa
 
 One device can share the printer with the whole house, including iPhones running Box in Safari. Leave Box open on the connected device while it shares. Other members can choose **Print label via** that device.
 
-Creating, searching, editing, and printing require house membership. Anyone with a box link can view that box’s contents and photos. Search ranks keyword matches first and uses OpenAI embeddings for related results. Box sends search queries, titles, rooms, and item names to OpenAI for semantic search and caches the box embeddings in D1.
+Creating, searching, editing, and printing require house membership. Anyone with a box link can view that box’s title, room, contents, and photos. Its notes stay with the house. Search ranks keyword matches first and uses OpenAI embeddings for related results. Box sends search queries, titles, rooms, and item names to OpenAI for semantic search and caches the box embeddings in D1.
 
 ## Develop locally
 

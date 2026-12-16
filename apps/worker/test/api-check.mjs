@@ -363,6 +363,25 @@ try {
     );
   });
 
+  await check('only members of the house see its id and the notes', async () => {
+    const patch = { token: A, json: { notes: 'Fragile' } };
+    assert.equal((await call('PATCH', `/api/boxes/${garageBox}`, patch)).status, 200);
+    for (const token of [undefined, Bob]) {
+      const { box } = (await call('GET', `/api/boxes/${garageBox}`, { token })).data;
+      assert.equal(box.title, 'Tools');
+      assert.deepEqual(
+        box.items.map((item) => item.name),
+        ['hammer'],
+      );
+      assert.equal(box.photos.length, 1);
+      assert.equal('house_id' in box, false);
+      assert.equal('notes' in box, false);
+    }
+    const { box } = (await call('GET', `/api/boxes/${garageBox}`, { token: A })).data;
+    assert.equal(box.house_id, garage);
+    assert.equal(box.notes, 'Fragile');
+  });
+
   // ---- Shared printing: a member's iPhone prints through another member's connected printer ----
   const HOME = 'HOME0000';
   const label = { number: 7, title: 'Kitchen', url: 'https://bx.example/b/AAAA0001' };
@@ -664,6 +683,7 @@ try {
     assert.match(res.headers.get('content-type'), /^image\/(png|jpeg|webp|heic|heif|gif)$/);
     assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
     assert.match(res.headers.get('content-security-policy') ?? '', /sandbox/);
+    assert.match(res.headers.get('cache-control') ?? '', /^private,/);
   });
 
   await check(

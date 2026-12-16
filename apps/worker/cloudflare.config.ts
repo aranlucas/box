@@ -24,6 +24,8 @@ export default defineConfig({
       AUTH_CLIENT_ID: bindings.secret(),
       AUTH_CLIENT_SECRET: bindings.secret(),
       LOGIN_LIMIT: bindings.rateLimit({ namespace: '2002', simple: { limit: 20, period: 60 } }),
+      // Box lookups from outside the box's house, per IP: keeps the 40-bit box ids from being guessed.
+      BOX_LIMIT: bindings.rateLimit({ namespace: '2003', simple: { limit: 30, period: 60 } }),
     },
   },
 });

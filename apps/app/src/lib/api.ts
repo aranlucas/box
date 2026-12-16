@@ -3,6 +3,7 @@ import type {
   Box,
   BoxPatch,
   BoxSummary,
+  BoxView,
   House,
   HouseholdPrinter,
   InviteInfo,
@@ -111,7 +112,7 @@ export const api = {
       `/boxes?q=${encodeURIComponent(q)}`,
       inHouse(houseId, { signal }),
     ).then((r) => r.boxes),
-  getBox: (id: string) => request<{ box: Box }>(`/boxes/${id}`).then((r) => r.box),
+  getBox: (id: string) => request<{ box: BoxView }>(`/boxes/${id}`).then((r) => r.box),
   createBox: (houseId: string, photo: FormDataPhoto) =>
     request<BoxWithAi>('/boxes', inHouse(houseId, photoForm(photo))),
   addPhoto: (id: string, photo: FormDataPhoto) =>
