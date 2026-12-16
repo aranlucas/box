@@ -4,3 +4,5 @@ packages:
 allowBuilds:
   workerd: true
 minimumReleaseAge: 0
+overrides:
+  'ws@>=8.0.0 <8.23.2': '^8.23.2'
