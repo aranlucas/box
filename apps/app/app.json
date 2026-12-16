@@ -2,7 +2,7 @@
   "expo": {
     "name": "Box",
     "slug": "box",
-    "version": "1.8.0",
+    "version": "2.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "boxes",
@@ -21,7 +21,7 @@
       "permissions": [
         "android.permission.CAMERA"
       ],
-      "versionCode": 580010800
+      "versionCode": 580020000
     },
     "web": {
       "output": "single",
