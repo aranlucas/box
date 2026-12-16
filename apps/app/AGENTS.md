@@ -36,13 +36,15 @@ Run `pnpm check` from the repo root (lint, format, typecheck and tests for every
 - Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
 - Docs: https://docs.expo.dev/router/introduction.md
 
-## Building with EAS
+## Builds and signing
 
-Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `bunx eas-cli <command>` in Bun projects, or `npx eas-cli@latest <command>` otherwise; substitute that for bare `eas` in docs examples.
-Docs: https://docs.expo.dev/eas/index.md
+Box doesn't use EAS. `/.github/workflows/android.yml` builds the APK in GitHub Actions, and `/.github/workflows/release.yml` re-signs it with Box's production key before attaching it to a release. Android updates an installed app only from an APK signed with the same key.
+
+- Never sign a build with EAS credentials or a new keystore. Only the Release workflow signs releases.
+- Local and CI builds use the public debug key, so Android won't install one over a release, or a release over one. Uninstall the other build first, which clears the phone's sign-in and its saved printer, label style and house, or test on another device or an emulator.
 
 ## Rules
 
 - If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
-- Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
+- Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android`.
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
