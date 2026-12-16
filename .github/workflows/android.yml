@@ -1,6 +1,6 @@
 # Builds the sideloadable arm64 release APK. Called by CI (every PR) and Release (tagged builds).
-# Signed with the Expo template's debug keystore, the same certificate as earlier releases, so it
-# installs over them.
+# Gradle signs it with the Expo template's public debug key, so this output is a test build only.
+# Release re-signs it with the production key in a separate job; see release.yml.
 name: Android APK
 
 on:
