@@ -14,6 +14,8 @@ import { s256, safeReturnPath } from '../src/util.ts';
 describe('safeReturnPath', () => {
   test('keeps same-origin paths', () => expect(safeReturnPath('/b/X')).toBe('/b/X'));
   test('rejects protocol-relative URLs', () => expect(safeReturnPath('//evil.com')).toBe('/'));
+  test('rejects a protocol-relative return even on this host', () =>
+    expect(safeReturnPath('//bx.aranlucas.workers.dev/b/X')).toBe('/'));
   test('rejects absolute URLs', () => expect(safeReturnPath('https://evil.com')).toBe('/'));
   test('rejects backslash tricks', () => expect(safeReturnPath('/\\evil.com')).toBe('/'));
   test('defaults when missing', () => expect(safeReturnPath(undefined)).toBe('/'));

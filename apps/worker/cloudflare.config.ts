@@ -13,7 +13,7 @@ export default defineConfig({
     entrypoint,
     assets: {
       notFoundHandling: 'none',
-      runWorkerFirst: ['/api/*', '/B/*', '/auth/*'],
+      runWorkerFirst: ['/api/*', '/B/*', '/b/*', '/auth/*'],
     },
     env: {
       ASSETS: bindings.assets(),

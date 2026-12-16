@@ -172,8 +172,10 @@ const cookieFrom = (res, name) => {
   return hit ? hit.split(';')[0] : null;
 };
 /** Runs /auth/login → (fake provider) → /auth/callback. Returns the callback response. */
-async function oidcFlow({ sub, name, nativeChallenge, sendStateCookie = true }) {
-  const qs = nativeChallenge ? `?native_challenge=${nativeChallenge}` : '?return=/b/X';
+async function oidcFlow({ sub, name, nativeChallenge, sendStateCookie = true, returnTo = '/b/X' }) {
+  const qs = nativeChallenge
+    ? `?native_challenge=${nativeChallenge}`
+    : `?return=${encodeURIComponent(returnTo)}`;
   const start = await call('GET', `/auth/login${qs}`);
   assert.equal(start.status, 302);
   const auth = new URL(start.headers.get('location'));
@@ -349,34 +351,21 @@ try {
     }
   });
 
-  await check('public box view works signed out, with can_edit reflecting membership', async () => {
-    const anon = await call('GET', `/api/boxes/${garageBox}`);
-    assert.equal(anon.status, 200);
-    assert.equal(anon.data.box.can_edit, false);
-    assert.equal(
-      (await call('GET', `/api/boxes/${garageBox}`, { token: A })).data.box.can_edit,
-      true,
-    );
-    assert.equal(
-      (await call('GET', `/api/boxes/${garageBox}`, { token: Bob })).data.box.can_edit,
-      false,
-    );
+  await check('box and bag labels require membership and resume sign-in at the label', async () => {
+    for (const path of [`/b/${garageBox}`, `/b/${garageBox}/A`]) {
+      const start = await call('GET', path);
+      assert.equal(start.status, 302);
+      assert.equal(start.headers.get('location'), `/auth/login?return=${encodeURIComponent(path)}`);
+      assert.equal((await call('GET', path, { token: Bob })).status, 403);
+      assert.equal((await call('GET', path, { token: A })).status, 200);
+    }
+    assert.equal((await call('GET', `/api/boxes/${garageBox}`)).status, 401);
+    assert.equal((await call('GET', `/api/boxes/${garageBox}`, { token: Bob })).status, 403);
   });
 
   await check('only members of the house see its id and the notes', async () => {
     const patch = { token: A, json: { notes: 'Fragile' } };
     assert.equal((await call('PATCH', `/api/boxes/${garageBox}`, patch)).status, 200);
-    for (const token of [undefined, Bob]) {
-      const { box } = (await call('GET', `/api/boxes/${garageBox}`, { token })).data;
-      assert.equal(box.title, 'Tools');
-      assert.deepEqual(
-        box.items.map((item) => item.name),
-        ['hammer'],
-      );
-      assert.equal(box.photos.length, 1);
-      assert.equal('house_id' in box, false);
-      assert.equal('notes' in box, false);
-    }
     const { box } = (await call('GET', `/api/boxes/${garageBox}`, { token: A })).data;
     assert.equal(box.house_id, garage);
     assert.equal(box.notes, 'Fragile');
@@ -449,7 +438,7 @@ try {
       });
       assert.deepEqual(
         hb.data.jobs.map((j) => [j.id, j.label]),
-        [[jobId, label]],
+        [[jobId, { ...label, kind: 'box' }]],
       );
     },
   );
@@ -561,6 +550,19 @@ try {
     const t = await login('erin');
     assert.equal((await call('POST', '/auth/logout', { token: t })).status, 200);
     assert.equal((await call('GET', '/api/me', { token: t })).data.user, null);
+  });
+
+  await check('label sign-in resumes bag paths and rejects open redirects', async () => {
+    const path = `/b/${garageBox}/A`;
+    for (const returnTo of [
+      path,
+      '//evil.example',
+      '/a/..//evil.example',
+      'https://evil.example',
+    ]) {
+      const response = await oidcFlow({ sub: 'alice', name: 'Alice', returnTo });
+      assert.equal(response.headers.get('location'), returnTo === path ? path : '/');
+    }
   });
 
   await check('web sign-in: callback verifies the ID token and sets a session cookie', async () => {
@@ -677,8 +679,11 @@ try {
   );
 
   await check('photos are served with a safe type, nosniff and a sandboxing CSP', async () => {
-    const box = (await call('GET', `/api/boxes/${garageBox}`)).data.box;
-    const res = await fetch(`${B}/api/photos/${box.photos[0].id}`);
+    const box = (await call('GET', `/api/boxes/${garageBox}`, { token: A })).data.box;
+    const url = `${B}/api/photos/${box.photos[0].id}`;
+    assert.equal((await fetch(url)).status, 401);
+    assert.equal((await fetch(url, { headers: { Authorization: `Bearer ${Bob}` } })).status, 403);
+    const res = await fetch(url, { headers: { Authorization: `Bearer ${A}` } });
     assert.equal(res.status, 200);
     assert.match(res.headers.get('content-type'), /^image\/(png|jpeg|webp|heic|heif|gif)$/);
     assert.equal(res.headers.get('x-content-type-options'), 'nosniff');

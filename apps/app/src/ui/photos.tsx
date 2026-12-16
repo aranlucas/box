@@ -5,7 +5,8 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { photoUrl, type Photo } from '@/lib/api';
+import { usePhotoSource } from './photo-gallery-image';
+import type { Photo } from '@/lib/api';
 
 import { Button } from './components';
 import { styles } from './styles';
@@ -129,7 +130,7 @@ function PhotoThumbnail({
   label: string;
   onPress: () => void;
 }) {
-  const uri = photoUrl(photo.id);
+  const source = usePhotoSource(photo.id);
   return (
     <Pressable
       accessibilityRole="button"
@@ -139,11 +140,11 @@ function PhotoThumbnail({
       style={({ pressed }) => pressed && styles.pressed}
     >
       <Image
-        source={uri}
+        source={source}
         style={s.photo}
         contentFit="cover"
-        cachePolicy="disk"
-        recyclingKey={uri}
+        cachePolicy="none"
+        recyclingKey={photo.id}
         loading="lazy"
       />
     </Pressable>

@@ -21,7 +21,7 @@ export default function BagScreen() {
   const bag = box.bags.find((other) => other.code === code);
   const openBox = (
     <Button
-      label={`Open box #${box.number}${box.can_edit ? ' to edit' : ''}`}
+      label={`Open box #${box.number} to edit`}
       variant="secondary"
       onPress={() => {
         router.replace({ pathname: '/b/[id]', params: { id: box.id } });
