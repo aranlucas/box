@@ -18,6 +18,9 @@ const DB_ID = '52c32efc-6ee3-48d8-8b4e-f41ad071a511';
 const vars = readFileSync('.dev.vars', 'utf8');
 const CLIENT_ID = /AUTH_CLIENT_ID=(.*)/.exec(vars)[1].trim();
 const CLIENT_SECRET = /AUTH_CLIENT_SECRET=(.*)/.exec(vars)[1].trim();
+assert.equal(CLIENT_ID, 'test-client', 'Use test/dev.vars for the mock identity provider');
+assert.ok(CLIENT_SECRET === 'test-secret', 'Use only the test client secret');
+const subjects = /AUTH_ALLOWED_SUBS=(.*)/.exec(vars)[1].trim().split(',');
 const persist = mkdtempSync(join(tmpdir(), 'bx-api-check-'));
 
 // ---- Fake OIDC provider (stands in for auth.aranlucas.workers.dev) -------------------------
@@ -30,6 +33,9 @@ const b64url = (buf) => buf.toString('base64url');
 const s256 = (v) => b64url(createHash('sha256').update(v).digest());
 const issued = new Map(); // code -> { nonce, challenge, sub, name }
 const profiles = new Map();
+const stats = { userInfoCalls: 0 };
+const wrongKey = (await generateKeyPair('RS256')).privateKey;
+const alternate = await generateKeyPair('RS384');
 const discovery = {
   userinfo_endpoint: `${ISSUER}/oauth2/userinfo`,
   issuer: ISSUER,
@@ -47,7 +53,12 @@ const oidc = createServer(async (req, res) => {
   if (req.url === '/api/auth/.well-known/openid-configuration') {
     sendJson(res, discovery);
   } else if (req.url === '/api/auth/jwks') {
-    sendJson(res, { keys: [jwk] });
+    sendJson(res, {
+      keys:
+        discovery.id_token_signing_alg_values_supported[0] === 'RS384'
+          ? [{ ...(await exportJWK(alternate.publicKey)), kid: 'test', alg: 'RS384' }]
+          : [jwk],
+    });
   } else if (req.url === '/api/auth/oauth2/token' && req.method === 'POST') {
     let body = '';
     for await (const chunk of req) {
@@ -75,24 +86,35 @@ const oidc = createServer(async (req, res) => {
       sendJson(res, { error: 'invalid_grant' }, 400);
       return;
     }
+    const signingKey = grant.sub === 'algorithm' ? alternate.privateKey : privateKey;
+    const scope = grant.sub === 'reduced' ? 'openid email' : 'openid profile email';
     const id_token = await new SignJWT({
-      nonce: grant.nonce,
+      nonce: grant.sub === 'nonce' ? 'wrong' : grant.nonce,
     })
-      .setProtectedHeader({ alg: 'RS256', kid: 'test' })
-      .setIssuer(ISSUER)
-      .setAudience(CLIENT_ID)
+      .setProtectedHeader({ alg: grant.sub === 'algorithm' ? 'RS384' : 'RS256', kid: 'test' })
+      .setIssuer(grant.sub === 'issuer' ? `${ISSUER}/` : ISSUER)
+      .setAudience(grant.sub === 'audience' ? 'other' : CLIENT_ID)
       .setSubject(grant.sub)
       .setIssuedAt()
-      .setExpirationTime('5m')
-      .sign(privateKey);
+      .setExpirationTime(grant.sub === 'expired' ? 1 : '5m')
+      .sign(grant.sub === 'signature' ? wrongKey : signingKey);
     const access_token = b64url(randomBytes(16));
     profiles.set(`Bearer ${access_token}`, {
-      sub: grant.sub,
+      sub: grant.sub === 'mismatch' ? 'alice' : grant.sub,
       name: grant.name,
-      email: `${grant.sub}@example.test`,
+      email:
+        grant.sub === 'fallback'
+          ? undefined
+          : `${grant.sub === 'collision' ? 'alice' : grant.sub}@example.test`,
     });
-    sendJson(res, { id_token, access_token, token_type: 'Bearer' });
+    sendJson(res, {
+      id_token: grant.sub === 'missing' ? undefined : id_token,
+      access_token,
+      token_type: 'Bearer',
+      scope: grant.sub === 'no-scope' ? undefined : scope,
+    });
   } else if (req.url === '/api/auth/oauth2/userinfo') {
+    stats.userInfoCalls++;
     const profile = profiles.get(req.headers.authorization);
     sendJson(res, profile ?? { error: 'invalid_token' }, profile ? 200 : 401);
   } else {
@@ -138,8 +160,13 @@ async function waitUp() {
   throw new Error('dev server did not start');
 }
 
+let clientNumber = 0;
 async function call(method, path, { token, house, json, form, cookie } = {}) {
   const headers = {};
+  if (path.startsWith('/auth/login')) {
+    clientNumber++;
+    headers['cf-connecting-ip'] = `192.0.2.${clientNumber}`;
+  }
   if (cookie) {
     headers.cookie = cookie;
   }
@@ -175,14 +202,20 @@ const photoForm = () => {
   f.append('photo', new Blob([PNG], { type: 'image/png' }), 'p.png');
   return f;
 };
-const login = async (sub) =>
-  (await call('GET', `/auth/dev-login?sub=${sub}&name=${sub}`)).data.token;
+const login = async (sub) => {
+  const verifier = b64url(randomBytes(32));
+  const cb = await oidcFlow({ sub, name: sub, nativeChallenge: s256(verifier) });
+  const code = new URL(cb.headers.get('location')).searchParams.get('code');
+  const ex = await call('POST', '/auth/native/exchange', { json: { code, verifier } });
+  assert.equal(ex.status, 200);
+  return ex.data.token;
+};
 const cookieFrom = (res, name) => {
   const all = res.headers.getSetCookie?.() ?? [];
   const hit = all.find((c) => c.startsWith(`${name}=`));
   return hit ? hit.split(';')[0] : null;
 };
-/** Runs /auth/login → (fake provider) → /auth/callback. Returns the callback response. */
+/** Runs /auth/login → (fake provider) → /api/auth/callback/sidequest. Returns the callback response. */
 async function oidcFlow({ sub, name, nativeChallenge, sendStateCookie = true, returnTo = '/b/X' }) {
   const qs = nativeChallenge
     ? `?native_challenge=${nativeChallenge}`
@@ -198,10 +231,20 @@ async function oidcFlow({ sub, name, nativeChallenge, sendStateCookie = true, re
     sub,
     name,
   });
-  const stateCookie = cookieFrom(start, 'bx_oauth');
-  return call('GET', `/auth/callback?code=${code}&state=${auth.searchParams.get('state')}`, {
-    cookie: sendStateCookie ? stateCookie : undefined,
-  });
+  assert.ok(auth.searchParams.get('nonce'));
+  assert.ok(auth.searchParams.get('state'));
+  assert.equal(auth.searchParams.get('scope'), 'openid profile email');
+  const stateCookie = start.headers
+    .getSetCookie()
+    .map((x) => x.split(';')[0])
+    .join('; ');
+  return call(
+    'GET',
+    `/api/auth/callback/sidequest?code=${code}&state=${auth.searchParams.get('state')}`,
+    {
+      cookie: sendStateCookie ? stateCookie : undefined,
+    },
+  );
 }
 const sqliteFile = () => {
   const dir = join(persist, 'v3', 'd1', 'miniflare-D1DatabaseObject');
@@ -221,6 +264,71 @@ async function check(name, fn) {
 try {
   await waitUp();
   const A = await login('alice');
+  const counts = () =>
+    execFileSync(
+      'sqlite3',
+      [
+        sqliteFile(),
+        'SELECT (SELECT count(*) FROM user),(SELECT count(*) FROM users),(SELECT count(*) FROM account),(SELECT count(*) FROM session)',
+      ],
+      { encoding: 'utf8' },
+    );
+  for (const sub of [
+    'denied',
+    'issuer',
+    'audience',
+    'signature',
+    'expired',
+    'nonce',
+    'missing',
+    'no-scope',
+    'reduced',
+    'mismatch',
+    'collision',
+    'algorithm',
+    'discovery',
+  ]) {
+    await check(`reject ${sub} before persistence`, async () => {
+      assert.equal(subjects.includes(sub), sub !== 'denied');
+      const before = counts();
+      const calls = stats.userInfoCalls;
+      if (sub === 'algorithm') {
+        discovery.id_token_signing_alg_values_supported = ['RS384'];
+      }
+      if (sub === 'discovery') {
+        discovery.issuer = `${ISSUER}/`;
+      }
+      const cb = await oidcFlow({ sub, name: sub });
+      discovery.issuer = ISSUER;
+      discovery.id_token_signing_alg_values_supported = ['RS256'];
+      assert.match(cb.headers.get('location'), /^\/\?auth_error=/);
+      assert.equal(cookieFrom(cb, '__Secure-better-auth.session_token'), null);
+      assert.equal(counts(), before);
+      if (!['mismatch', 'collision'].includes(sub)) {
+        assert.equal(stats.userInfoCalls, calls);
+      }
+    });
+  }
+  await check('missing or reduced scopes block native exchange before UserInfo', async () => {
+    const before = counts();
+    for (const sub of ['no-scope', 'reduced']) {
+      const calls = stats.userInfoCalls;
+      const response = await oidcFlow({
+        sub,
+        name: 'Limited',
+        nativeChallenge: s256(b64url(randomBytes(32))),
+      });
+      assert.equal(response.headers.get('location'), 'boxes://auth?error=sign_in_failed');
+      assert.equal(cookieFrom(response, '__Secure-better-auth.session_token'), null);
+      assert.equal(stats.userInfoCalls, calls);
+      assert.equal(counts(), before);
+    }
+  });
+  const fallback = await login('fallback');
+  assert.equal(
+    (await call('GET', '/api/me', { token: fallback })).data.user.email,
+    'fallback@users.sidequest.invalid',
+  );
   const Bob = await login('bob');
   const C = await login('carol');
   const D = await login('dave');
@@ -255,7 +363,7 @@ try {
   execFileSync('sqlite3', [
     sqliteFile(),
     `INSERT INTO members (house_id, user_id, role, created_at)
-     SELECT 'HOME0000', id, 'owner', 1 FROM users WHERE auth_sub = 'dev:alice';`,
+     SELECT 'HOME0000', id, 'owner', 1 FROM users WHERE auth_sub = 'alice';`,
   ]);
   const ownerSession = await call('GET', '/api/me', { token: A });
   assert.deepEqual(ownerSession.data.houses, [{ id: 'HOME0000', name: 'Home', role: 'owner' }]);
@@ -578,12 +686,23 @@ try {
     }
   });
 
+  await check('no alternate sign-in or linking endpoints', async () => {
+    for (const path of [
+      '/api/auth/sign-in/email',
+      '/api/auth/sign-in/social',
+      '/api/auth/link-social',
+    ]) {
+      assert.equal((await call('POST', path, { json: {} })).status, 404);
+    }
+    assert.equal((await call('GET', '/auth/dev-login')).status, 404);
+  });
+
   await check('web sign-in: callback verifies the ID token and sets a session cookie', async () => {
     const cb = await oidcFlow({ sub: 'oidc-web', name: 'Web Person' });
     assert.equal(cb.status, 302);
     assert.equal(cb.headers.get('location'), '/b/X');
-    const session = cookieFrom(cb, 'bx_session');
-    assert.ok(session, 'bx_session cookie set');
+    const session = cookieFrom(cb, '__Secure-better-auth.session_token');
+    assert.ok(session, '__Secure-better-auth.session_token cookie set');
     const me = await call('GET', '/api/me', { cookie: session });
     assert.equal(me.data.user.name, 'Web Person');
     assert.equal(me.data.user.email, 'oidc-web@example.test');
@@ -591,10 +710,16 @@ try {
 
   await check('signing in again keeps the same user (upsert by subject)', async () => {
     const first = await call('GET', '/api/me', {
-      cookie: cookieFrom(await oidcFlow({ sub: 'oidc-web', name: 'Web Person' }), 'bx_session'),
+      cookie: cookieFrom(
+        await oidcFlow({ sub: 'oidc-web', name: 'Web Person' }),
+        '__Secure-better-auth.session_token',
+      ),
     });
     const again = await call('GET', '/api/me', {
-      cookie: cookieFrom(await oidcFlow({ sub: 'oidc-web', name: 'Renamed' }), 'bx_session'),
+      cookie: cookieFrom(
+        await oidcFlow({ sub: 'oidc-web', name: 'Renamed' }),
+        '__Secure-better-auth.session_token',
+      ),
     });
     assert.equal(first.data.user.id, again.data.user.id);
     assert.equal(again.data.user.name, 'Renamed');
@@ -604,7 +729,7 @@ try {
     const cb = await oidcFlow({ sub: 'attacker', name: 'Attacker', sendStateCookie: false });
     assert.equal(cb.status, 302);
     assert.match(cb.headers.get('location'), /^\/\?auth_error=/);
-    assert.equal(cookieFrom(cb, 'bx_session'), null);
+    assert.equal(cookieFrom(cb, '__Secure-better-auth.session_token'), null);
   });
 
   await check(
@@ -619,7 +744,11 @@ try {
       assert.equal(cb.status, 302);
       const loc = cb.headers.get('location');
       assert.match(loc, /^boxes:\/\/auth\?code=/);
-      assert.equal(cookieFrom(cb, 'bx_session'), null, 'native flow must not set a web cookie');
+      assert.equal(
+        cookieFrom(cb, '__Secure-better-auth.session_token'),
+        null,
+        'native flow must not set a web cookie',
+      );
       const code = decodeURIComponent(loc.split('code=')[1]);
       const ex = await call('POST', '/auth/native/exchange', { json: { code, verifier } });
       assert.equal(ex.status, 200, JSON.stringify(ex.data));
@@ -657,7 +786,7 @@ try {
       const loc = new URL(r.headers.get('location'));
       assert.equal(
         loc.searchParams.get('redirect_uri'),
-        'https://bx.aranlucas.workers.dev/auth/callback',
+        'https://bx.aranlucas.workers.dev/api/auth/callback/sidequest',
       );
       assert.equal(loc.searchParams.get('code_challenge_method'), 'S256');
     },

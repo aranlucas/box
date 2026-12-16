@@ -25,7 +25,15 @@ Box turns a photo of an open moving box into a searchable inventory and a printa
 
 One device can share the printer with the whole house, including iPhones running Box in Safari. Leave Box open on the connected device while it shares. Other members can choose **Print label via** that device.
 
-Creating, searching, editing, and printing require house membership. Public box links no longer grant access. Printed box and bag QR codes keep their URLs. Sign in with shared Auth to return to the scanned label. Only house members can read the contents, notes or photos, including direct photo URLs. The operator must provision each new reader in the auth repo with `pnpm run create-user user@example.test "Name"`, then a house owner must invite them. Search ranks keyword matches first and uses OpenAI embeddings for related results. Box sends search queries, titles, rooms, and item names to OpenAI for semantic search and caches the box embeddings in D1.
+Creating, searching, editing, and printing require house membership. Public box links no longer grant access. Printed box and bag QR codes keep their URLs. Sign in with shared Auth to return to the scanned label. Only house members can read the contents, notes or photos, including direct photo URLs. The operator must provision each new reader in the auth repo with `pnpm run create-user user@example.test "Name"`, add their shared user ID to the Worker’s `AUTH_ALLOWED_SUBS`, then have a house owner invite them. Search ranks keyword matches first and uses OpenAI embeddings for related results. Box sends search queries, titles, rooms, and item names to OpenAI for semantic search and caches the box embeddings in D1.
+
+## Configure sign-in
+
+Create a confidential Box web client in [Auth’s operator console](https://auth.aranlucas.workers.dev/account/operator) with the authorization code grant, HTTP Basic, scopes `openid profile email`, and only `https://bx.aranlucas.workers.dev/api/auth/callback/sidequest` as the callback. Logout is local. Android uses the same Worker client. The app receives a one-time code at `boxes://auth` and proves possession of its verifier to obtain a signed Better Auth bearer token.
+
+Set Worker secrets `AUTH_CLIENT_ID`, `AUTH_CLIENT_SECRET`, a fresh `BETTER_AUTH_SECRET` (generate with `openssl rand -hex 32`) and `AUTH_ALLOWED_SUBS` (comma-separated exact shared user IDs, including existing members). Missing configuration blocks sign-in. Removing a subject blocks access on the next request. There is no public registration or development login.
+
+Coordinate D1 migration 0006 with the Worker rollout. **Everyone signs in again once.** Pending sign-ins and native codes expire at cutover. Existing Box users, house memberships and inventory stay intact because the Sidequest account ID matches `users.auth_sub`. No identity conversion is needed.
 
 ## Develop locally
 
@@ -38,7 +46,7 @@ pnpm build:web
 pnpm --filter @box/worker exec cf dev -- --port 8788
 ```
 
-Open [http://localhost:8788](http://localhost:8788). Rebuild the web export after app changes. Put `OPENAI_API_KEY`, `AUTH_CLIENT_ID`, and `AUTH_CLIENT_SECRET` in `apps/worker/.dev.vars` when testing AI and OIDC. The local-only route `/auth/dev-login?sub=dev&name=Developer` starts a test session without OIDC. Seed the returned user as an owner of `HOME0000` in local D1 to test the inventory.
+Open [http://localhost:8788](http://localhost:8788). Rebuild the web export after app changes. Local HTTP is for the shell and mock integration tests only. The shared client requires the registered HTTPS callback.
 
 | Command                              | Runs                                                                      |
 | ------------------------------------ | ------------------------------------------------------------------------- |
@@ -46,7 +54,7 @@ Open [http://localhost:8788](http://localhost:8788). Rebuild the web export afte
 | `pnpm --filter @box/app check:expo`  | Expo dependency checks and Expo Doctor                                    |
 | `pnpm --filter @box/worker test:api` | HTTP integration checks with isolated local D1/R2 and a fake OIDC service |
 
-The integration script reads `AUTH_CLIENT_ID` and `AUTH_CLIENT_SECRET` from `.dev.vars`. Local test values are sufficient for the fake issuer.
+For the API checks in a fresh checkout, run `cp -n apps/worker/test/dev.vars apps/worker/.dev.vars`. Use only these test credentials with the loopback provider. Never deploy the fixture. The checks exercise the real Worker callback, D1 sessions and Android exchange.
 
 <details>
 <summary>Android development and release builds</summary>

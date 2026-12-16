@@ -54,7 +54,7 @@ function Mark({ size = 44 }: { size?: number }) {
 
 export default function Home() {
   const session = useSession();
-  // Set by the Worker when sign-in in the browser did not complete (see /auth/callback).
+  // Set by the Worker when sign-in in the browser did not complete (see /api/auth/callback/sidequest).
   const { auth_error: authError } = useLocalSearchParams<{ auth_error?: string }>();
 
   if (session.status === 'loading') {
