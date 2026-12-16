@@ -17,9 +17,32 @@ const UNUSABLE: Record<Exclude<InviteStatus, 'valid'>, string> = {
 export default function InviteScreen() {
   const { token } = useLocalSearchParams<{ token: string }>();
   const session = useSession();
-  const invite = useQuery(queries.invite(token));
+  const signIn = useSignIn();
+  const invite = useQuery({ ...queries.invite(token), enabled: session.status === 'signed-in' });
 
-  if (invite.data && session.status !== 'loading') {
+  if (session.status === 'loading') {
+    return <LoadingScreen />;
+  }
+  if (session.status === 'signed-out') {
+    return (
+      <Screen>
+        <Text style={styles.h1} accessibilityRole="header">
+          House invitation
+        </Text>
+        {signIn.error ? <Banner tone="error">{signIn.error.message}</Banner> : null}
+        <Button
+          label="Sign in to view invitation"
+          big
+          busy={signIn.isPending}
+          onPress={() => {
+            signIn.mutate(`/invite/${encodeURIComponent(token)}`);
+          }}
+        />
+      </Screen>
+    );
+  }
+
+  if (invite.data) {
     return <Invite token={token} info={invite.data} session={session} />;
   }
   if (invite.error) {
@@ -41,9 +64,8 @@ function Invite({
 }: {
   token: string;
   info: InviteInfo;
-  session: Exclude<Session, { status: 'loading' }>;
+  session: Extract<Session, { status: 'signed-in' }>;
 }) {
-  const signIn = useSignIn();
   const qc = useQueryClient();
   const accept = useEnterHouse(async (inviteToken) => {
     const house = await api.acceptInvite(inviteToken);
@@ -51,7 +73,7 @@ function Invite({
     void qc.invalidateQueries({ queryKey: queries.members(house.id).queryKey });
     return house;
   });
-  const problem = accept.error ?? signIn.error;
+  const problem = accept.error;
 
   return (
     <Screen>
@@ -65,31 +87,17 @@ function Invite({
         </Text>
         {info.status === 'valid' ? null : <Banner tone="error">{UNUSABLE[info.status]}</Banner>}
         {problem ? <Banner tone="error">{problem.message}</Banner> : null}
-        {session.status === 'signed-in' ? (
-          // Already-members get 200 from accept even if the link was used, so Join stays enabled.
-          <Button
-            label="Join"
-            big
-            busy={accept.isPending}
-            onPress={() => {
-              accept.mutate(token);
-            }}
-          />
-        ) : (
-          <Button
-            label="Sign in to join"
-            big
-            busy={signIn.isPending}
-            disabled={info.status !== 'valid'}
-            onPress={() => {
-              signIn.mutate(`/invite/${token}`);
-            }}
-          />
-        )}
+        {/* Existing members can join even after using the invitation. */}
+        <Button
+          label="Join"
+          big
+          busy={accept.isPending}
+          onPress={() => {
+            accept.mutate(token);
+          }}
+        />
       </Card>
-      {session.status === 'signed-in' ? (
-        <Text style={styles.muted}>Signed in as {displayName(session.user) ?? 'your account'}</Text>
-      ) : null}
+      <Text style={styles.muted}>Signed in as {displayName(session.user) ?? 'your account'}</Text>
     </Screen>
   );
 }

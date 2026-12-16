@@ -1,4 +1,4 @@
-import type { Box, BoxRow, BoxStatus, BoxView, Photo, PublicBox } from '@box/api';
+import type { Box, BoxRow, BoxStatus, Photo } from '@box/api';
 import { env } from 'cloudflare:workers';
 import { Hono, type Context } from 'hono';
 import { createMiddleware } from 'hono/factory';
@@ -22,7 +22,7 @@ import { canAccessHouse, enterHouse, houseRoutes, requireHouse, type HouseEnv } 
 import { printingRoutes } from './printing.ts';
 import { searchBoxes } from './search.ts';
 import { matchSpiceFont } from './spice.ts';
-import { allow, body } from './util.ts';
+import { allow, body, safeReturnPath } from './util.ts';
 import { serveWebFallback } from './web.ts';
 
 // Crockford base32 (no I, L, O, U): uppercase-only so it survives QR alphanumeric mode.
@@ -48,15 +48,23 @@ app.get('/B/:id/:bag', (c) => {
 
 const api = new Hono<HouseEnv>();
 
-/** Box-by-id: the caller must belong to the box's own house. */
-const requireBoxAccess = createMiddleware<HouseEnv>(async (c, next) => {
-  const houseId = await env.DB.prepare('SELECT house_id FROM boxes WHERE id = ?')
+function boxHouseId(c: Context) {
+  return env.DB.prepare('SELECT house_id FROM boxes WHERE id = ?')
     .bind(pid(c))
     .first<string>('house_id');
+}
+
+/** Box-by-id: the caller must belong to the box's own house. */
+const requireBoxAccess = createMiddleware<HouseEnv>(async (c, next) => {
+  const user = await userFromRequest(c);
+  if (!user) {
+    return c.json({ error: 'Sign in required' }, 401);
+  }
+  const houseId = await boxHouseId(c);
   if (!houseId) {
     return c.json({ error: 'Not found' }, 404);
   }
-  return (await enterHouse(c, houseId)) ?? next();
+  return (await enterHouse(c, user, houseId)) ?? next();
 });
 
 type StoredBox = Omit<Box, 'can_edit'>;
@@ -72,19 +80,6 @@ async function loadBox(id: string): Promise<StoredBox | null> {
   ]);
   return box && { ...box, ...groupContents(items.results, bags.results), photos: photos.results };
 }
-
-/** What a caller outside the box's house may see. Fields are picked, so new columns stay private. */
-const publicView = (box: StoredBox): PublicBox => ({
-  id: box.id,
-  number: box.number,
-  title: box.title,
-  room: box.room,
-  status: box.status,
-  items: box.items,
-  bags: box.bags,
-  photos: box.photos,
-  can_edit: false,
-});
 
 /** The box as returned to a caller that already passed requireHouse/requireBoxAccess, so may edit it. */
 async function editableBox(id: string): Promise<Box> {
@@ -259,21 +254,20 @@ api.get('/boxes', requireHouse, async (c) => {
   return c.json({ boxes });
 });
 
-// Public: anyone with the (unguessable) link can view what is in a box. Members of its house get
-// the whole box; everyone else gets the public view, under a per-IP limit so ids can't be guessed.
 api.get('/boxes/:id', async (c) => {
-  const [box, user] = await Promise.all([loadBox(pid(c)), userFromRequest(c)]);
-  if (box && (await canAccessHouse(user, box.house_id))) {
-    return c.json<{ box: BoxView }>({ box: { ...box, can_edit: true } });
+  c.header('cache-control', 'private, no-store');
+  const user = await userFromRequest(c);
+  const house = user ? await boxHouseId(c) : null;
+  if (house && (await canAccessHouse(user, house))) {
+    return c.json({ box: await editableBox(pid(c)) });
   }
-  // Checked for misses too, and before answering, so a limited caller can't tell which ids exist.
   if (!(await allow(env.BOX_LIMIT, 'box', c))) {
     return c.json({ error: 'Too many boxes opened. Try again in a minute.' }, 429);
   }
-  if (!box) {
-    return c.json({ error: 'Not found' }, 404);
+  if (!user) {
+    return c.json({ error: 'Sign in required' }, 401);
   }
-  return c.json<{ box: BoxView }>({ box: publicView(box) });
+  return house ? c.json({ error: 'Not a member of this house' }, 403) : c.notFound();
 });
 
 const blankAsNull = (text: string | null) => text?.trim() || null;
@@ -339,12 +333,23 @@ api.delete('/boxes/:id', requireBoxAccess, async (c) => {
   return c.json({ ok: true });
 });
 
-// Public: photo IDs are random, only discoverable via a box link.
 api.get('/photos/:id', async (c) => {
-  const r2Key = await env.DB.prepare('SELECT r2_key FROM photos WHERE id = ?')
+  const user = await userFromRequest(c);
+  if (!user) {
+    return c.json({ error: 'Sign in required' }, 401);
+  }
+  const photo = await env.DB.prepare(
+    'SELECT p.r2_key, b.house_id FROM photos p JOIN boxes b ON b.id = p.box_id WHERE p.id = ?',
+  )
     .bind(pid(c))
-    .first<string>('r2_key');
-  const obj = r2Key ? await env.PHOTOS.get(r2Key) : null;
+    .first<{ r2_key: string; house_id: string }>();
+  if (!photo) {
+    return c.notFound();
+  }
+  if (!(await canAccessHouse(user, photo.house_id))) {
+    return c.json({ error: 'Not a member of this house' }, 403);
+  }
+  const obj = await env.PHOTOS.get(photo.r2_key);
   if (!obj) {
     return c.json({ error: 'Not found' }, 404);
   }
@@ -357,9 +362,7 @@ api.get('/photos/:id', async (c) => {
       'content-security-policy':
         "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
       'content-disposition': 'inline',
-      // A photo never changes, so the viewer's browser may keep it. Shared caches may not: a copy there
-      // would outlive the box being deleted.
-      'cache-control': 'private, max-age=31536000, immutable',
+      'cache-control': 'private, no-store',
     },
   });
 });
@@ -380,6 +383,20 @@ api.route('/', houseRoutes);
 api.route('/', printingRoutes);
 app.route('/', authRoutes);
 app.route('/api', api);
+app.get('/b/:id/:bag?', async (c) => {
+  const user = await userFromRequest(c);
+  if (!user) {
+    const url = new URL(c.req.url);
+    return c.redirect(
+      `/auth/login?return=${encodeURIComponent(safeReturnPath(url.pathname + url.search))}`,
+    );
+  }
+  const house = await boxHouseId(c);
+  if (!house || !(await canAccessHouse(user, house))) {
+    return c.text('Only members of this house can open this label.', 403);
+  }
+  return (await serveWebFallback(c.req.raw, env.ASSETS)) ?? c.notFound();
+});
 app.get('*', async (c) => (await serveWebFallback(c.req.raw, env.ASSETS)) ?? c.notFound());
 app.onError((error, c) => {
   if (error instanceof HTTPException) {

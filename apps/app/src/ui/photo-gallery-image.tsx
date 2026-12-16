@@ -1,3 +1,5 @@
+import { useQuery } from '@tanstack/react-query';
+import { authHeader } from '@/lib/auth';
 import { Image } from 'expo-image';
 import type { Ref } from 'react';
 
@@ -16,6 +18,15 @@ export type PhotoGalleryViewerProps = {
   onSelect: (index: number) => void;
 };
 
+export function usePhotoSource(id: string) {
+  const { data: headers } = useQuery({
+    queryKey: ['photo-session'],
+    queryFn: authHeader,
+    gcTime: 0,
+  });
+  return headers ? { uri: photoUrl(id), headers } : null;
+}
+
 export function PhotoGalleryImage({
   photo,
   size,
@@ -27,11 +38,11 @@ export function PhotoGalleryImage({
 }) {
   return (
     <Image
-      source={photoUrl(photo.id)}
+      source={usePhotoSource(photo.id)}
       style={size}
       alt={active ? 'Box contents' : ''}
       contentFit="contain"
-      cachePolicy="disk"
+      cachePolicy="none"
       recyclingKey={photo.id}
     />
   );

@@ -29,7 +29,9 @@ const jwk = { ...(await exportJWK(publicKey)), kid: 'test', alg: 'RS256', use: '
 const b64url = (buf) => buf.toString('base64url');
 const s256 = (v) => b64url(createHash('sha256').update(v).digest());
 const issued = new Map(); // code -> { nonce, challenge, sub, name }
+const profiles = new Map();
 const discovery = {
+  userinfo_endpoint: `${ISSUER}/oauth2/userinfo`,
   issuer: ISSUER,
   authorization_endpoint: `${ISSUER}/oauth2/authorize`,
   token_endpoint: `${ISSUER}/oauth2/token`,
@@ -63,6 +65,8 @@ const oidc = createServer(async (req, res) => {
     const grant = issued.get(form.get('code'));
     issued.delete(form.get('code'));
     if (
+      !req.headers.authorization?.startsWith('Basic ') ||
+      form.has('client_secret') ||
       id !== CLIENT_ID ||
       secret !== CLIENT_SECRET ||
       !grant ||
@@ -73,8 +77,6 @@ const oidc = createServer(async (req, res) => {
     }
     const id_token = await new SignJWT({
       nonce: grant.nonce,
-      name: grant.name,
-      email: `${grant.sub}@example.test`,
     })
       .setProtectedHeader({ alg: 'RS256', kid: 'test' })
       .setIssuer(ISSUER)
@@ -83,7 +85,16 @@ const oidc = createServer(async (req, res) => {
       .setIssuedAt()
       .setExpirationTime('5m')
       .sign(privateKey);
-    sendJson(res, { id_token, access_token: 'x', token_type: 'Bearer' });
+    const access_token = b64url(randomBytes(16));
+    profiles.set(`Bearer ${access_token}`, {
+      sub: grant.sub,
+      name: grant.name,
+      email: `${grant.sub}@example.test`,
+    });
+    sendJson(res, { id_token, access_token, token_type: 'Bearer' });
+  } else if (req.url === '/api/auth/oauth2/userinfo') {
+    const profile = profiles.get(req.headers.authorization);
+    sendJson(res, profile ?? { error: 'invalid_token' }, profile ? 200 : 401);
   } else {
     sendJson(res, { error: 'not_found' }, 404);
   }
@@ -172,8 +183,10 @@ const cookieFrom = (res, name) => {
   return hit ? hit.split(';')[0] : null;
 };
 /** Runs /auth/login → (fake provider) → /auth/callback. Returns the callback response. */
-async function oidcFlow({ sub, name, nativeChallenge, sendStateCookie = true }) {
-  const qs = nativeChallenge ? `?native_challenge=${nativeChallenge}` : '?return=/b/X';
+async function oidcFlow({ sub, name, nativeChallenge, sendStateCookie = true, returnTo = '/b/X' }) {
+  const qs = nativeChallenge
+    ? `?native_challenge=${nativeChallenge}`
+    : `?return=${encodeURIComponent(returnTo)}`;
   const start = await call('GET', `/auth/login${qs}`);
   assert.equal(start.status, 302);
   const auth = new URL(start.headers.get('location'));
@@ -267,8 +280,9 @@ try {
     assert.equal((await call('POST', '/api/houses/HOME0000/invites', { token: Bob })).status, 403);
   });
 
-  await check('invite preview is public', async () => {
-    const r = await call('GET', `/api/invites/${invite}`);
+  await check('invite preview requires sign-in', async () => {
+    assert.equal((await call('GET', `/api/invites/${invite}`)).status, 401);
+    const r = await call('GET', `/api/invites/${invite}`, { token: Bob });
     assert.equal(r.status, 200);
     assert.deepEqual(r.data, { house_name: 'Home', inviter_name: 'alice', status: 'valid' });
   });
@@ -349,34 +363,21 @@ try {
     }
   });
 
-  await check('public box view works signed out, with can_edit reflecting membership', async () => {
-    const anon = await call('GET', `/api/boxes/${garageBox}`);
-    assert.equal(anon.status, 200);
-    assert.equal(anon.data.box.can_edit, false);
-    assert.equal(
-      (await call('GET', `/api/boxes/${garageBox}`, { token: A })).data.box.can_edit,
-      true,
-    );
-    assert.equal(
-      (await call('GET', `/api/boxes/${garageBox}`, { token: Bob })).data.box.can_edit,
-      false,
-    );
+  await check('box and bag labels require membership and resume sign-in at the label', async () => {
+    for (const path of [`/b/${garageBox}`, `/b/${garageBox}/A`]) {
+      const start = await call('GET', path);
+      assert.equal(start.status, 302);
+      assert.equal(start.headers.get('location'), `/auth/login?return=${encodeURIComponent(path)}`);
+      assert.equal((await call('GET', path, { token: Bob })).status, 403);
+      assert.equal((await call('GET', path, { token: A })).status, 200);
+    }
+    assert.equal((await call('GET', `/api/boxes/${garageBox}`)).status, 401);
+    assert.equal((await call('GET', `/api/boxes/${garageBox}`, { token: Bob })).status, 403);
   });
 
   await check('only members of the house see its id and the notes', async () => {
     const patch = { token: A, json: { notes: 'Fragile' } };
     assert.equal((await call('PATCH', `/api/boxes/${garageBox}`, patch)).status, 200);
-    for (const token of [undefined, Bob]) {
-      const { box } = (await call('GET', `/api/boxes/${garageBox}`, { token })).data;
-      assert.equal(box.title, 'Tools');
-      assert.deepEqual(
-        box.items.map((item) => item.name),
-        ['hammer'],
-      );
-      assert.equal(box.photos.length, 1);
-      assert.equal('house_id' in box, false);
-      assert.equal('notes' in box, false);
-    }
     const { box } = (await call('GET', `/api/boxes/${garageBox}`, { token: A })).data;
     assert.equal(box.house_id, garage);
     assert.equal(box.notes, 'Fragile');
@@ -449,7 +450,7 @@ try {
       });
       assert.deepEqual(
         hb.data.jobs.map((j) => [j.id, j.label]),
-        [[jobId, label]],
+        [[jobId, { ...label, kind: 'box' }]],
       );
     },
   );
@@ -548,19 +549,33 @@ try {
         200,
       );
     }
+    assert.equal((await call('GET', `/api/invites/${tok}`)).status, 401);
     const acc = await call('POST', `/api/invites/${tok}/accept`, { token: D });
     assert.equal(acc.status, 410);
     assert.equal(acc.data.status, 'revoked');
   });
 
   await check('unknown invite is 404', async () => {
-    assert.equal((await call('GET', '/api/invites/doesnotexist')).status, 404);
+    assert.equal((await call('GET', '/api/invites/doesnotexist', { token: D })).status, 404);
   });
 
   await check('logout ends the session', async () => {
     const t = await login('erin');
     assert.equal((await call('POST', '/auth/logout', { token: t })).status, 200);
     assert.equal((await call('GET', '/api/me', { token: t })).data.user, null);
+  });
+
+  await check('label sign-in resumes bag paths and rejects open redirects', async () => {
+    const path = `/b/${garageBox}/A`;
+    for (const returnTo of [
+      path,
+      '//evil.example',
+      '/a/..//evil.example',
+      'https://evil.example',
+    ]) {
+      const response = await oidcFlow({ sub: 'alice', name: 'Alice', returnTo });
+      assert.equal(response.headers.get('location'), returnTo === path ? path : '/');
+    }
   });
 
   await check('web sign-in: callback verifies the ID token and sets a session cookie', async () => {
@@ -655,7 +670,8 @@ try {
       sqliteFile(),
       'UPDATE invites SET expires_at = 1 WHERE created_at = (SELECT MAX(created_at) FROM invites)',
     ]);
-    assert.equal((await call('GET', `/api/invites/${tok}`)).data.status, 'expired');
+    assert.equal((await call('GET', `/api/invites/${tok}`, { token: D })).data.status, 'expired');
+    assert.equal((await call('GET', `/api/invites/${tok}`)).status, 401);
     const acc = await call('POST', `/api/invites/${tok}/accept`, { token: D });
     assert.equal(acc.status, 410);
     assert.equal(acc.data.status, 'expired');
@@ -677,8 +693,11 @@ try {
   );
 
   await check('photos are served with a safe type, nosniff and a sandboxing CSP', async () => {
-    const box = (await call('GET', `/api/boxes/${garageBox}`)).data.box;
-    const res = await fetch(`${B}/api/photos/${box.photos[0].id}`);
+    const box = (await call('GET', `/api/boxes/${garageBox}`, { token: A })).data.box;
+    const url = `${B}/api/photos/${box.photos[0].id}`;
+    assert.equal((await fetch(url)).status, 401);
+    assert.equal((await fetch(url, { headers: { Authorization: `Bearer ${Bob}` } })).status, 403);
+    const res = await fetch(url, { headers: { Authorization: `Bearer ${A}` } });
     assert.equal(res.status, 200);
     assert.match(res.headers.get('content-type'), /^image\/(png|jpeg|webp|heic|heif|gif)$/);
     assert.equal(res.headers.get('x-content-type-options'), 'nosniff');

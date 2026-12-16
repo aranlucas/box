@@ -3,7 +3,6 @@ import type {
   Box,
   BoxPatch,
   BoxSummary,
-  BoxView,
   House,
   HouseholdPrinter,
   InviteInfo,
@@ -30,7 +29,7 @@ export const displayName = (person: { name: string | null; email: string | null 
 export const boxUrl = (id: string) => `${publicOrigin()}/b/${id}`;
 /** Path-only and uppercase-safe, so the bag's QR code stays in compact alphanumeric mode. */
 export const bagUrl = (boxId: string, code: string) => `${boxUrl(boxId)}/${code}`;
-export const photoUrl = (id: string) => `${API_BASE}/api/photos/${id}`;
+export const photoUrl = (id: string) => `${API_BASE}/api/photos/${id}?private=1`;
 
 export class ApiError extends Error {
   readonly status: number;
@@ -112,7 +111,7 @@ export const api = {
       `/boxes?q=${encodeURIComponent(q)}`,
       inHouse(houseId, { signal }),
     ).then((r) => r.boxes),
-  getBox: (id: string) => request<{ box: BoxView }>(`/boxes/${id}`).then((r) => r.box),
+  getBox: (id: string) => request<{ box: Box }>(`/boxes/${id}`).then((r) => r.box),
   createBox: (houseId: string, photo: FormDataPhoto) =>
     request<BoxWithAi>('/boxes', inHouse(houseId, photoForm(photo))),
   addPhoto: (id: string, photo: FormDataPhoto) =>

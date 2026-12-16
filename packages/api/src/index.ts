@@ -22,15 +22,6 @@ export type BoxRow = {
 export type Bag = { id: string; code: string; name: string; items: Item[] };
 /** A box as the members of its house see it. `items` are the ones loose in the box; each bag lists its own. */
 export type Box = BoxRow & { items: Item[]; bags: Bag[]; photos: Photo[]; can_edit: true };
-/** A box as anyone else with its link sees it: what is inside, but not its house or notes. */
-export type PublicBox = Pick<BoxRow, 'id' | 'number' | 'title' | 'room' | 'status'> & {
-  items: Item[];
-  bags: Bag[];
-  photos: Photo[];
-  can_edit: false;
-};
-/** GET /boxes/:id answers a member of the box's house with the box, and anyone else with the public view. */
-export type BoxView = Box | PublicBox;
 export type BoxSummary = BoxRow & { item_count: number; preview: string | null };
 export type BoxPatch = Partial<Pick<BoxRow, 'title' | 'room' | 'notes' | 'status'>>;
 /** What an editor sends for one row of the item list; the server assigns ids. */

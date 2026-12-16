@@ -1,4 +1,4 @@
-import { generateKeyPair, SignJWT } from 'jose';
+import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { AuthorizationResponseError } from 'oauth4webapi';
 import { beforeAll, describe, expect, test } from 'vitest';
 import {
@@ -14,6 +14,8 @@ import { s256, safeReturnPath } from '../src/util.ts';
 describe('safeReturnPath', () => {
   test('keeps same-origin paths', () => expect(safeReturnPath('/b/X')).toBe('/b/X'));
   test('rejects protocol-relative URLs', () => expect(safeReturnPath('//evil.com')).toBe('/'));
+  test('rejects a protocol-relative return even on this host', () =>
+    expect(safeReturnPath('//bx.aranlucas.workers.dev/b/X')).toBe('/'));
   test('rejects absolute URLs', () => expect(safeReturnPath('https://evil.com')).toBe('/'));
   test('rejects backslash tricks', () => expect(safeReturnPath('/\\evil.com')).toBe('/'));
   test('defaults when missing', () => expect(safeReturnPath(undefined)).toBe('/'));
@@ -49,7 +51,11 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 /** A fake auth service: discovery, token and userinfo endpoints, recording every call. */
+let signingKey: CryptoKey;
 function fakeAuthService(opts: {
+  issuer?: string;
+  alg?: string;
+  key?: CryptoKey;
   idToken: () => Promise<string>;
   userinfo?: () => Response;
   token?: () => Response;
@@ -64,16 +70,30 @@ function fakeAuthService(opts: {
     });
     if (url === `${ISSUER}/.well-known/openid-configuration`) {
       return json({
-        issuer: ISSUER,
+        issuer: opts.issuer ?? ISSUER,
         authorization_endpoint: `${ISSUER}/oauth2/authorize`,
         token_endpoint: `${ISSUER}/oauth2/token`,
         userinfo_endpoint: `${ISSUER}/oauth2/userinfo`,
         jwks_uri: `${ISSUER}/jwks`,
-        id_token_signing_alg_values_supported: ['RS256'],
+        id_token_signing_alg_values_supported: [opts.alg ?? 'RS256'],
         authorization_response_iss_parameter_supported: true,
       });
     }
+    if (url === `${ISSUER}/jwks`) {
+      return json({
+        keys: [
+          { ...(await exportJWK(opts.key ?? signingKey)), kid: 'k1', alg: opts.alg ?? 'RS256' },
+        ],
+      });
+    }
     if (url === `${ISSUER}/oauth2/token`) {
+      const auth = new Headers(init.headers).get('authorization');
+      if (
+        auth !== `Basic ${btoa('cid:sec')}` ||
+        (init.body instanceof URLSearchParams && init.body.has('client_secret'))
+      ) {
+        return json({ error: 'invalid_client' }, 401);
+      }
       return (
         opts.token?.() ??
         json({
@@ -107,7 +127,8 @@ describe('sign-in with the auth service', () => {
   ) => Promise<string>;
 
   beforeAll(async () => {
-    const { privateKey } = await generateKeyPair('RS256');
+    const { privateKey, publicKey } = await generateKeyPair('RS256');
+    signingKey = publicKey;
     sign = (claims, o = {}) =>
       new SignJWT(claims)
         .setProtectedHeader({ alg: 'RS256', kid: 'k1' })
@@ -162,39 +183,15 @@ describe('sign-in with the auth service', () => {
     expect(callTo('/oauth2/userinfo').headers.get('authorization')).toBe('Bearer at');
   });
 
-  test('skips userinfo when the ID token already has name and email', async () => {
-    const { calls, fetchImpl } = fakeAuthService({
-      idToken: () => sign({ nonce: 'n1', name: 'Ada', email: 'a@b.c' }),
-    });
-    const identity = await completeSignIn(
-      await authServer(fetchImpl),
-      CLIENT,
-      callback({}),
-      PENDING,
-      fetchImpl,
-    );
-    expect(identity).toEqual({ sub: 'user-123', name: 'Ada', email: 'a@b.c' });
-    expect(calls.some((c) => c.url.endsWith('/oauth2/userinfo'))).toBe(false);
-  });
-
-  test('ignores userinfo for a different subject', async () => {
-    const { fetchImpl } = fakeAuthService({
-      idToken: () => sign({ nonce: 'n1' }),
-      userinfo: () => json({ sub: 'someone-else', name: 'Eve', email: 'eve@example.com' }),
-    });
-    expect(
-      await completeSignIn(await authServer(fetchImpl), CLIENT, callback({}), PENDING, fetchImpl),
-    ).toEqual({ sub: 'user-123' });
-  });
-
-  test('still signs in when userinfo fails', async () => {
-    const { fetchImpl } = fakeAuthService({
-      idToken: () => sign({ nonce: 'n1' }),
-      userinfo: () => json({ error: 'invalid_token' }, 401),
-    });
-    expect(
-      await completeSignIn(await authServer(fetchImpl), CLIENT, callback({}), PENDING, fetchImpl),
-    ).toEqual({ sub: 'user-123' });
+  test.each([
+    ['another subject', () => json({ sub: 'someone-else' })],
+    ['a missing subject', () => json({ name: 'Unknown' })],
+    ['an upstream failure', () => json({ error: 'invalid_token' }, 401)],
+  ])('rejects UserInfo with %s', async (_reason, userinfo) => {
+    const { fetchImpl } = fakeAuthService({ idToken: () => sign({ nonce: 'n1' }), userinfo });
+    await expect(
+      completeSignIn(await authServer(fetchImpl), CLIENT, callback({}), PENDING, fetchImpl),
+    ).rejects.toThrow();
   });
 
   test('surfaces an error the auth service redirected back with', async () => {
@@ -231,6 +228,54 @@ describe('sign-in with the auth service', () => {
     await expect(
       completeSignIn(await authServer(fetchImpl), CLIENT, callback({}), PENDING, fetchImpl),
     ).rejects.toThrow();
+  });
+
+  test.each([`${ISSUER}/`, 'https://auth.aranlucas.workers.dev:443/api/auth'])(
+    'rejects discovery with a non-exact issuer %s',
+    async (issuer) => {
+      expect(ISSUER).toBe('https://auth.aranlucas.workers.dev/api/auth');
+      const { fetchImpl } = fakeAuthService({ issuer, idToken: () => sign({}) });
+      await expect(authServer(fetchImpl)).rejects.toThrow();
+    },
+  );
+
+  test.each(['RS384', 'ES256'])('rejects %s even when advertised by discovery', async (alg) => {
+    const { privateKey, publicKey } = await generateKeyPair(alg);
+    const { fetchImpl } = fakeAuthService({
+      alg,
+      key: publicKey,
+      idToken: () =>
+        new SignJWT({ nonce: 'n1' })
+          .setProtectedHeader({ alg, kid: 'k1' })
+          .setIssuer(ISSUER)
+          .setAudience('cid')
+          .setSubject('user-123')
+          .setIssuedAt()
+          .setExpirationTime('5m')
+          .sign(privateKey),
+    });
+    await expect(
+      completeSignIn(await authServer(fetchImpl), CLIENT, callback({}), PENDING, fetchImpl),
+    ).rejects.toThrow();
+  });
+
+  test('rejects an RS256 signature from an untrusted key', async () => {
+    const { publicKey } = await generateKeyPair('RS256');
+    const { fetchImpl } = fakeAuthService({ key: publicKey, idToken: () => sign({ nonce: 'n1' }) });
+    await expect(
+      completeSignIn(await authServer(fetchImpl), CLIENT, callback({}), PENDING, fetchImpl),
+    ).rejects.toThrow();
+  });
+
+  test('rejects a missing ID token before userinfo', async () => {
+    const { fetchImpl, calls } = fakeAuthService({
+      idToken: () => sign({}),
+      token: () => json({ access_token: 'at', token_type: 'Bearer' }),
+    });
+    await expect(
+      completeSignIn(await authServer(fetchImpl), CLIENT, callback({}), PENDING, fetchImpl),
+    ).rejects.toThrow();
+    expect(calls.some((c) => c.url.endsWith('/userinfo'))).toBe(false);
   });
 
   test('surfaces token endpoint errors', async () => {

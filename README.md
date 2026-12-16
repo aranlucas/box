@@ -20,12 +20,12 @@ Box turns a photo of an open moving box into a searchable inventory and a printa
 ## Set up your household
 
 1. Open Box on the web or install the APK from [GitHub Releases](https://github.com/aranlucas/box/releases). Android may ask you to allow installs from your browser.
-2. Sign in. To join an existing house, open an invite link from its owner.
+2. Sign in. To join an existing house, open an invite link from its owner. Sign in before viewing the house name, inviter or invitation status.
 3. Turn on the D30 and choose **Settings → Connect printer** in the Android app or in Chrome with Web Bluetooth.
 
 One device can share the printer with the whole house, including iPhones running Box in Safari. Leave Box open on the connected device while it shares. Other members can choose **Print label via** that device.
 
-Creating, searching, editing, and printing require house membership. Anyone with a box link can view that box’s title, room, contents, and photos. Its notes stay with the house. Search ranks keyword matches first and uses OpenAI embeddings for related results. Box sends search queries, titles, rooms, and item names to OpenAI for semantic search and caches the box embeddings in D1.
+Creating, searching, editing, and printing require house membership. Public box links no longer grant access. Printed box and bag QR codes keep their URLs. Sign in with shared Auth to return to the scanned label. Only house members can read the contents, notes or photos, including direct photo URLs. The operator must provision each new reader in the auth repo with `pnpm run create-user user@example.test "Name"`, then a house owner must invite them. Search ranks keyword matches first and uses OpenAI embeddings for related results. Box sends search queries, titles, rooms, and item names to OpenAI for semantic search and caches the box embeddings in D1.
 
 ## Develop locally
 

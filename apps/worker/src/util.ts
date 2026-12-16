@@ -58,7 +58,7 @@ export async function body<T>(c: Context, schema: z.ZodType<T>): Promise<T> {
  */
 export function safeReturnPath(p: string | null | undefined): string {
   // oxlint-disable-next-line no-control-regex -- rejecting control characters is the point
-  if (!p?.startsWith('/') || /[\u0000-\u0020\u007F\\]/.test(p)) {
+  if (!p?.startsWith('/') || p.startsWith('//') || /[\u0000-\u0020\u007F\\]/.test(p)) {
     return '/';
   }
   try {

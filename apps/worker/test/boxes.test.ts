@@ -1,4 +1,4 @@
-import type { Bag, Box, BoxRow, Item, Photo, PublicBox } from '@box/api';
+import type { Bag, Box, BoxRow, Item, Photo } from '@box/api';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { canAccessHouse } from '../src/houses.ts';
 import { userFromRequest } from '../src/auth/session.ts';
@@ -30,8 +30,13 @@ const { stored, env } = vi.hoisted(() => {
       if (sql.startsWith('SELECT * FROM boxes')) {
         return id === box.id ? box : null;
       }
-      if (sql.startsWith('SELECT r2_key FROM photos')) {
-        return id === 'PHOTO1' ? 'photos/BOX00001/PHOTO1' : null;
+      if (sql.startsWith('SELECT house_id FROM boxes')) {
+        return id === box.id ? box.house_id : null;
+      }
+      if (sql.includes('FROM photos p JOIN boxes')) {
+        return id === 'PHOTO1'
+          ? { r2_key: 'photos/BOX00001/PHOTO1', house_id: box.house_id }
+          : null;
       }
       throw new Error(`unexpected query: ${sql}`);
     },
@@ -52,7 +57,7 @@ const { stored, env } = vi.hoisted(() => {
   return {
     stored: { box, photos },
     env: {
-      DB: { prepare: (sql: string) => ({ bind: (id: unknown) => query(sql, id) }) },
+      DB: { prepare: vi.fn((sql: string) => ({ bind: (id: unknown) => query(sql, id) })) },
       PHOTOS: {
         get: async (key: string) =>
           key === 'photos/BOX00001/PHOTO1'
@@ -87,6 +92,30 @@ beforeEach(() => {
   limit.mockResolvedValue({ success: true });
 });
 
+test.each([
+  ['PATCH', ''],
+  ['DELETE', ''],
+  ['PUT', '/items'],
+  ['POST', '/photos'],
+  ['GET', ''],
+])(
+  '%s /api/boxes/:id%s rejects signed-out requests before looking up the box',
+  async (method, suffix) => {
+    env.DB.prepare.mockClear();
+    const request = async (id: string) => {
+      const response = await app.request(`/api/boxes/${id}${suffix}`, { method });
+      return { status: response.status, body: await response.text() };
+    };
+    const existing = await request(stored.box.id);
+    expect(existing).toStrictEqual({
+      status: 401,
+      body: JSON.stringify({ error: 'Sign in required' }),
+    });
+    expect(await request('MISSING1')).toStrictEqual(existing);
+    expect(env.DB.prepare).not.toHaveBeenCalled();
+  },
+);
+
 describe('GET /api/boxes/:id', () => {
   const items: Item[] = [{ id: 'ITEM1', name: 'Wine glasses', quantity: 6, source: 'ai' }];
   const bags: Bag[] = [
@@ -97,36 +126,15 @@ describe('GET /api/boxes/:id', () => {
       items: [{ id: 'ITEM2', name: 'Corkscrew', quantity: null, source: 'manual' }],
     },
   ];
-  const publicBox: PublicBox = {
-    id: 'BOX00001',
-    number: 7,
-    title: 'Kitchen glassware',
-    room: 'Kitchen',
-    status: 'packed',
-    items,
-    bags,
-    photos: stored.photos,
-    can_edit: false,
-  };
-
-  test('shows a signed-out visitor what is inside, without the house or the notes', async () => {
-    const response = await getBox('box00001');
-
-    expect(response.status).toBe(200);
-    const body = await response.text();
-    expect(JSON.parse(body)).toStrictEqual({ box: publicBox });
-    expect(body).not.toContain('PRIVATEHOUSE');
-    expect(body).not.toContain('Spare house key');
-  });
-
-  test('shows a signed-in user outside the house the same public view', async () => {
-    vi.mocked(userFromRequest).mockResolvedValue(visitor);
-
-    const response = await getBox('BOX00001');
-
-    expect(canAccessHouse).toHaveBeenCalledWith(visitor, 'PRIVATEHOUSE');
-    expect(await response.json()).toStrictEqual({ box: publicBox });
-  });
+  test.each(['/api/boxes/BOX00001', '/api/photos/PHOTO1'])(
+    'restricts %s to members',
+    async (path) => {
+      expect((await app.request(path)).status).toBe(401);
+      vi.mocked(userFromRequest).mockResolvedValue(visitor);
+      expect((await app.request(path)).status).toBe(403);
+      expect(canAccessHouse).toHaveBeenCalledWith(visitor, 'PRIVATEHOUSE');
+    },
+  );
 
   test("gives members of the box's house the whole box, outside the lookup limit", async () => {
     vi.mocked(userFromRequest).mockResolvedValue(visitor);
@@ -149,6 +157,7 @@ describe('GET /api/boxes/:id', () => {
   });
 
   test('answers 404 for a box that does not exist', async () => {
+    vi.mocked(userFromRequest).mockResolvedValue(visitor);
     const response = await getBox('MISSING1');
 
     expect(response.status).toBe(404);
@@ -170,16 +179,20 @@ describe('GET /api/boxes/:id', () => {
 });
 
 describe('GET /api/photos/:id', () => {
-  test('lets the viewer keep a photo, but not a shared cache', async () => {
+  test('serves a member photo without caching', async () => {
+    vi.mocked(userFromRequest).mockResolvedValue(visitor);
+    vi.mocked(canAccessHouse).mockResolvedValue(true);
     const response = await app.request('/api/photos/photo1');
 
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toBe('image/jpeg');
-    expect(response.headers.get('cache-control')).toBe('private, max-age=31536000, immutable');
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(await response.text()).toBe('jpeg bytes');
   });
 
   test('answers 404 for a photo that does not exist', async () => {
+    expect((await app.request('/api/photos/NOPE')).status).toBe(401);
+    vi.mocked(userFromRequest).mockResolvedValue(visitor);
     const response = await app.request('/api/photos/NOPE');
 
     expect(response.status).toBe(404);
