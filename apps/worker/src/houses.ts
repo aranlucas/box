@@ -24,8 +24,11 @@ export async function canAccessHouse(user: User | null, houseId: string): Promis
 export type HouseEnv = { Variables: { houseId: string } };
 
 /** Lets the request through as `c.var.houseId` if the caller may use that house; otherwise the refusal. */
-export async function enterHouse(c: Context<HouseEnv>, houseId: string | undefined) {
-  const user = await userFromRequest(c);
+export async function enterHouse(
+  c: Context<HouseEnv>,
+  user: User | null,
+  houseId: string | undefined,
+) {
   if (!user) {
     return c.json({ error: 'Sign in required' }, 401);
   }
@@ -41,7 +44,8 @@ export async function enterHouse(c: Context<HouseEnv>, houseId: string | undefin
 
 /** The caller must belong to the house named by x-house-id. */
 export const requireHouse = createMiddleware<HouseEnv>(
-  async (c, next) => (await enterHouse(c, c.req.header('x-house-id'))) ?? next(),
+  async (c, next) =>
+    (await enterHouse(c, await userFromRequest(c), c.req.header('x-house-id'))) ?? next(),
 );
 
 type UserEnv = { Variables: { user: User } };

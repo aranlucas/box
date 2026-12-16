@@ -57,7 +57,7 @@ const { stored, env } = vi.hoisted(() => {
   return {
     stored: { box, photos },
     env: {
-      DB: { prepare: (sql: string) => ({ bind: (id: unknown) => query(sql, id) }) },
+      DB: { prepare: vi.fn((sql: string) => ({ bind: (id: unknown) => query(sql, id) })) },
       PHOTOS: {
         get: async (key: string) =>
           key === 'photos/BOX00001/PHOTO1'
@@ -91,6 +91,30 @@ beforeEach(() => {
   limit.mockReset();
   limit.mockResolvedValue({ success: true });
 });
+
+test.each([
+  ['PATCH', ''],
+  ['DELETE', ''],
+  ['PUT', '/items'],
+  ['POST', '/photos'],
+  ['GET', ''],
+])(
+  '%s /api/boxes/:id%s rejects signed-out requests before looking up the box',
+  async (method, suffix) => {
+    env.DB.prepare.mockClear();
+    const request = async (id: string) => {
+      const response = await app.request(`/api/boxes/${id}${suffix}`, { method });
+      return { status: response.status, body: await response.text() };
+    };
+    const existing = await request(stored.box.id);
+    expect(existing).toStrictEqual({
+      status: 401,
+      body: JSON.stringify({ error: 'Sign in required' }),
+    });
+    expect(await request('MISSING1')).toStrictEqual(existing);
+    expect(env.DB.prepare).not.toHaveBeenCalled();
+  },
+);
 
 describe('GET /api/boxes/:id', () => {
   const items: Item[] = [{ id: 'ITEM1', name: 'Wine glasses', quantity: 6, source: 'ai' }];

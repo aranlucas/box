@@ -48,15 +48,23 @@ app.get('/B/:id/:bag', (c) => {
 
 const api = new Hono<HouseEnv>();
 
-/** Box-by-id: the caller must belong to the box's own house. */
-const requireBoxAccess = createMiddleware<HouseEnv>(async (c, next) => {
-  const houseId = await env.DB.prepare('SELECT house_id FROM boxes WHERE id = ?')
+function boxHouseId(c: Context) {
+  return env.DB.prepare('SELECT house_id FROM boxes WHERE id = ?')
     .bind(pid(c))
     .first<string>('house_id');
+}
+
+/** Box-by-id: the caller must belong to the box's own house. */
+const requireBoxAccess = createMiddleware<HouseEnv>(async (c, next) => {
+  const user = await userFromRequest(c);
+  if (!user) {
+    return c.json({ error: 'Sign in required' }, 401);
+  }
+  const houseId = await boxHouseId(c);
   if (!houseId) {
     return c.json({ error: 'Not found' }, 404);
   }
-  return (await enterHouse(c, houseId)) ?? next();
+  return (await enterHouse(c, user, houseId)) ?? next();
 });
 
 type StoredBox = Omit<Box, 'can_edit'>;
@@ -249,9 +257,7 @@ api.get('/boxes', requireHouse, async (c) => {
 api.get('/boxes/:id', async (c) => {
   c.header('cache-control', 'private, no-store');
   const user = await userFromRequest(c);
-  const house = await env.DB.prepare('SELECT house_id FROM boxes WHERE id = ?')
-    .bind(pid(c))
-    .first<string>('house_id');
+  const house = user ? await boxHouseId(c) : null;
   if (house && (await canAccessHouse(user, house))) {
     return c.json({ box: await editableBox(pid(c)) });
   }
@@ -385,9 +391,7 @@ app.get('/b/:id/:bag?', async (c) => {
       `/auth/login?return=${encodeURIComponent(safeReturnPath(url.pathname + url.search))}`,
     );
   }
-  const house = await env.DB.prepare('SELECT house_id FROM boxes WHERE id = ?')
-    .bind(pid(c))
-    .first<string>('house_id');
+  const house = await boxHouseId(c);
   if (!house || !(await canAccessHouse(user, house))) {
     return c.text('Only members of this house can open this label.', 403);
   }
