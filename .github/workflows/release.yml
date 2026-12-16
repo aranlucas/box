@@ -1,5 +1,6 @@
 # Release Please keeps a release PR open. Merging it bumps the app version and versionCode in
-# apps/app/app.json, updates the changelog and tags vX.Y.Z; this workflow then attaches the APK.
+# apps/app/app.json, updates the changelog and tags vX.Y.Z; this workflow then builds the APK,
+# signs it with the production key and attaches it.
 name: Release
 
 on:
@@ -33,10 +34,57 @@ jobs:
     uses: ./.github/workflows/android.yml
     with:
       ref: ${{ needs.release-please.outputs.tag }}
-      apk-name: box-${{ needs.release-please.outputs.tag }}-arm64.apk
+      apk-name: box-${{ needs.release-please.outputs.tag }}-arm64-debug-signed.apk
+
+  # Re-signs the APK with the production key. The key lives in the android-release environment,
+  # which only main can use, and never reaches the Gradle job, which runs dependency code.
+  sign:
+    needs: [release-please, apk]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: android-release
+    permissions:
+      contents: read
+    env:
+      BUILT_APK: box-${{ needs.release-please.outputs.tag }}-arm64-debug-signed.apk
+      SIGNED_APK: box-${{ needs.release-please.outputs.tag }}-arm64.apk
+      # SHA-256 of the production signing certificate (CN=Box), as listed in the README.
+      CERT_SHA256: e7cead01490d581a032f06b55018af0910de89989ce16ea454c808814f53d2e0
+    steps:
+      # apksigner from the runner's Android SDK build tools runs on Java.
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ env.BUILT_APK }}
+      - name: Sign with the production key
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          apksigner="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)/apksigner"
+          keystore="$RUNNER_TEMP/release.p12"
+          trap 'rm -f "$keystore"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          "$apksigner" sign --ks "$keystore" --ks-pass env:KEYSTORE_PASSWORD --ks-key-alias box \
+            --out "$SIGNED_APK" "$BUILT_APK"
+          "$apksigner" verify "$SIGNED_APK"
+          certs="$("$apksigner" verify --print-certs "$SIGNED_APK" | grep 'certificate SHA-256 digest' | awk '{print $NF}' | sort -u)"
+          if [ "$certs" != "$CERT_SHA256" ]; then
+            echo "::error::The signed APK's certificate does not match the production fingerprint."
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ${{ env.SIGNED_APK }}
+          archive: false
+          if-no-files-found: error
 
   publish:
-    needs: [release-please, apk]
+    needs: [release-please, sign]
     runs-on: ubuntu-latest
     permissions:
       contents: write

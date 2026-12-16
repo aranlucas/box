@@ -19,7 +19,7 @@ Box turns a photo of an open moving box into a searchable inventory and a printa
 
 ## Set up your household
 
-1. Open Box on the web or install the APK from [GitHub Releases](https://github.com/aranlucas/box/releases). Android may ask you to allow installs from your browser.
+1. Open Box on the web or install the APK from [GitHub Releases](https://github.com/aranlucas/box/releases). Android may ask you to allow installs from your browser. If you installed Box 1.8.0 or earlier, uninstall it first: newer releases are signed with a different key, so Android won't update them in place. Your boxes stay on the server.
 2. Sign in. To join an existing house, open an invite link from its owner. Sign in before viewing the house name, inviter or invitation status.
 3. Turn on the D30 and choose **Settings → Connect printer** in the Android app or in Chrome with Web Bluetooth.
 
@@ -67,7 +67,7 @@ EXPO_PUBLIC_API_URL=http://10.0.2.2:8788 pnpm --filter @box/app android
 
 Build a release APK with `pnpm --filter @box/app build:android`. The APK lands at `apps/app/android/app/build/outputs/apk/release/app-release.apk`. For an ARM64-only build, set `ORG_GRADLE_PROJECT_reactNativeArchitectures=arm64-v8a`.
 
-The native app defaults to `https://bx.aranlucas.workers.dev`. Set `EXPO_PUBLIC_API_URL` at build time to use another Worker. When testing against a local API, set `EXPO_PUBLIC_PUBLIC_ORIGIN` to a reachable public origin if you need to scan printed labels. Release APKs use the same debug signing certificate as earlier sideloadable releases.
+The native app defaults to `https://bx.aranlucas.workers.dev`. Set `EXPO_PUBLIC_API_URL` at build time to use another Worker. When testing against a local API, set `EXPO_PUBLIC_PUBLIC_ORIGIN` to a reachable public origin if you need to scan printed labels. Local and CI builds are signed with the Expo template's public debug key, so treat them as test builds. Published releases are signed with Box's production key; see [CI and releases](#ci-and-releases).
 
 </details>
 
@@ -125,5 +125,15 @@ After the first sign-in, seed the first owner in D1 by inserting a row into `mem
 ### CI and releases
 
 [CI](.github/workflows/ci.yml) runs the workspace checks, exports the web app, and builds an ARM64 Android APK. Use [Conventional Commits](https://www.conventionalcommits.org/) for PR titles because the squash commit drives [Release Please](https://github.com/googleapis/release-please). An app feature or fix starts a release PR that updates the app version, Android version code, and changelog. Merging that PR tags the release and attaches `box-vX.Y.Z-arm64.apk`.
+
+[Release](.github/workflows/release.yml) builds the APK, then a separate job re-signs it with the production key and checks the certificate before attaching it. The keystore and its password are secrets in the `android-release` environment, which only `main` can use, so pull request workflows and the Gradle build never see them. The production certificate (`CN=Box`) has this SHA-256 fingerprint:
+
+```text
+E7:CE:AD:01:49:0D:58:1A:03:2F:06:B5:50:18:AF:09:10:DE:89:98:9C:E1:6E:A4:54:C8:08:81:4F:53:D2:E0
+```
+
+Check a downloaded APK with `apksigner verify --print-certs box-vX.Y.Z-arm64.apk` from the Android SDK build tools. Releases up to v1.8.0 used the public Android debug key, so Android won't update them in place: uninstall the old app first.
+
+Keep an offline backup of the keystore and its password. If they are lost, later releases can't update installed copies. If they leak, generate a new key, replace the environment secrets and the fingerprint in `release.yml`, and ask everyone to reinstall.
 
 </details>
