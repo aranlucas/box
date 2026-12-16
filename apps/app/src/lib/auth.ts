@@ -71,7 +71,11 @@ export async function signIn(_returnTo?: string): Promise<boolean> {
 
 export async function signOut() {
   const headers = await authHeader();
-  await fetch(`${API_BASE}/auth/logout`, { method: 'POST', headers }).catch(() => {});
+  // Keep the bearer token for a retry until the Worker confirms sign-out.
+  const res = await fetch(`${API_BASE}/auth/logout`, { method: 'POST', headers }).catch(() => null);
+  if (!res?.ok) {
+    throw new Error('Could not sign out. Check your connection and try again.');
+  }
   stored = Promise.resolve(null);
   await SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => {});
 }

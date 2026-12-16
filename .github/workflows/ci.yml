@@ -26,14 +26,14 @@ jobs:
       - run: pnpm format:check
       - run: pnpm typecheck
       - run: pnpm test
+      - name: Web export
+        run: pnpm build:web
       - name: Worker API with a local identity provider
         run: |
           cp apps/worker/test/dev.vars apps/worker/.dev.vars
           pnpm --filter @box/worker test:api
       - name: Expo SDK versions
         run: pnpm --filter @box/app exec expo install --check
-      - name: Web export
-        run: pnpm build:web
 
   android:
     uses: ./.github/workflows/android.yml
