@@ -29,11 +29,11 @@ Creating, searching, editing, and printing require house membership. Public box 
 
 ## Configure sign-in
 
-Create a confidential Box web client in [Auth’s operator console](https://auth.aranlucas.workers.dev/account/operator) with the authorization code grant, HTTP Basic, scopes `openid profile email`, and only `https://bx.aranlucas.workers.dev/api/auth/callback/sidequest` as the callback. Logout is local. Android uses the same Worker client. The app receives a one-time code at `boxes://auth` and proves possession of its verifier to obtain a signed Better Auth bearer token.
+For a new deployment, create a confidential Box web client in [Auth’s operator console](https://auth.aranlucas.workers.dev/account/operator) with the authorization code grant, HTTP Basic, scopes `openid profile email`, and only `https://bx.aranlucas.workers.dev/api/auth/callback/sidequest` as the callback. Logout is local. Android uses the same Worker client. The app receives a one-time code at `boxes://auth` and proves possession of its verifier to obtain a signed Better Auth bearer token.
 
 Set Worker secrets `AUTH_CLIENT_ID`, `AUTH_CLIENT_SECRET`, a fresh `BETTER_AUTH_SECRET` (generate with `openssl rand -hex 32`) and `AUTH_ALLOWED_SUBS` (comma-separated exact shared user IDs, including existing members). Missing configuration blocks sign-in. Removing a subject blocks access on the next request. There is no public registration or development login.
 
-Coordinate D1 migration 0006 with the Worker rollout. **Everyone signs in again once.** Pending sign-ins and native codes expire at cutover. Existing Box users, house memberships and inventory stay intact because the Sidequest account ID matches `users.auth_sub`. No identity conversion is needed.
+For existing deployments, follow the [0006 maintenance window](#0006-maintenance-window). **Everyone signs in again once.** Pending sign-ins and native codes expire at cutover. Existing Box users, house memberships and inventory stay intact because the Sidequest account ID matches `users.auth_sub`. No identity conversion is needed.
 
 ## Develop locally
 
@@ -54,7 +54,7 @@ Open [http://localhost:8788](http://localhost:8788). Rebuild the web export afte
 | `pnpm --filter @box/app check:expo`  | Expo dependency checks and Expo Doctor                                    |
 | `pnpm --filter @box/worker test:api` | HTTP integration checks with isolated local D1/R2 and a fake OIDC service |
 
-For the API checks in a fresh checkout, run `cp -n apps/worker/test/dev.vars apps/worker/.dev.vars`. Use only these test credentials with the loopback provider. Never deploy the fixture. The checks exercise the real Worker callback, D1 sessions and Android exchange.
+For the API checks in a fresh checkout, run `pnpm build:web` to export the shell, then `cp -n apps/worker/test/dev.vars apps/worker/.dev.vars`. Use only these test credentials with the loopback provider. Never deploy the fixture. The checks exercise the real Worker callback, D1 sessions and Android exchange.
 
 <details>
 <summary>Android development and release builds</summary>
@@ -89,6 +89,19 @@ See the [D30 protocol notes](docs/superpowers/specs/2026-11-18-moving-box-tracke
 
 The production Worker is `bx`. Its short hostname is encoded in printed labels. Cloudflare Workers Builds uses `main` and the repository root, with `pnpm check && pnpm build:web` as the build command and `pnpm --filter @box/worker exec cf deploy --no-provision` as the deploy command. Apply required D1 migrations before deploying code that uses them.
 
+#### 0006 maintenance window
+
+[Migration 0006](apps/worker/migrations/0006_better_auth.sql) drops the session, pending sign-in and native code tables used by the old Worker. The new Worker requires the replacement schema. Schedule downtime for this upgrade.
+
+1. Pause automatic deploys. On the existing production client, add `https://bx.aranlucas.workers.dev/api/auth/callback/sidequest` and keep the old `/auth/callback` registered through cutover. Prepare the production secrets and run `pnpm build:web` before downtime.
+2. Close public access to the web app and API, drain requests and back up D1. Confirm the backup can be restored.
+3. Check that 0006 is the only pending migration. Run `pnpm --filter @box/worker migrate` once using the tracked migration runner, then immediately deploy with `pnpm --filter @box/worker exec cf deploy --no-provision`.
+4. With access restricted to operators, verify fresh sign-in and access to an existing house on both web and Android. Reopen traffic, resume automatic deploys and remove the old `/auth/callback` from the client.
+
+If verification fails, keep traffic closed. **Rolling back only the Worker is insufficient.** Restore the pre-migration D1 backup and the matching Worker, then verify the old login flow before reopening.
+
+#### Routine deployments
+
 For a manual deployment, sign in to `cf` and run:
 
 ```sh
@@ -105,7 +118,7 @@ A single deployment can briefly mix HTML and asset requests across versions whil
 
 Treat these as two separate deployments. The default Workers Builds command runs a single deployment per push, so run the staged releases separately from automatic builds.
 
-For your own deployment, create a D1 database and R2 bucket. Update [`cloudflare.config.ts`](apps/worker/cloudflare.config.ts) with your Worker and bindings, and point the migration scripts at your D1 database. Set your public origin in the Worker and native app, configure the OIDC issuer and callback, and provision the three runtime secrets.
+For your own deployment, create a D1 database and R2 bucket. Update [`cloudflare.config.ts`](apps/worker/cloudflare.config.ts) with your Worker and bindings, and point the migration scripts at your D1 database. Set your public origin in the Worker and native app, configure the OIDC issuer and callback, and provision the Worker secrets `AUTH_CLIENT_ID`, `AUTH_CLIENT_SECRET`, `BETTER_AUTH_SECRET`, `AUTH_ALLOWED_SUBS` and `OPENAI_API_KEY`.
 
 After the first sign-in, seed the first owner in D1 by inserting a row into `members` with `house_id='HOME0000'`, the signed-in account’s `users.id` as `user_id`, `role='owner'`, and the current Unix time in milliseconds as `created_at`.
 
