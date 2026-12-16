@@ -87,7 +87,7 @@ See the [D30 protocol notes](docs/superpowers/specs/2026-11-18-moving-box-tracke
 
 ### Cloudflare Workers
 
-The production Worker is `bx`. Its short hostname is encoded in printed labels. Cloudflare Workers Builds uses `main` and the repository root, with `pnpm check && pnpm build:web` as the build command and `pnpm --filter @box/worker exec cf deploy --no-provision` as the deploy command. Apply required D1 migrations before deploying code that uses them.
+The production Worker is `bx`. Its short hostname is encoded in printed labels. Cloudflare Workers Builds uses `main` and the repository root, with `pnpm check && pnpm build:web` as the build command and `pnpm --filter @box/worker run deploy:ci` as the deploy command. Workers Builds never applies D1 migrations. `deploy:ci` runs `db:check:remote` first, which stops the deploy if production D1 has unapplied migrations or the check can't reach D1. Apply them with `pnpm --filter @box/worker migrate`, then retry the build.
 
 #### Better Auth upgrade (migrations 0005 and 0006)
 
@@ -96,7 +96,7 @@ A database last migrated before 2.0 has two pending migrations. Apply both, then
 - [Migration 0005](apps/worker/migrations/0005_bags.sql) adds bags. It is additive. Workers built from 1.8.0 onward already query `bags` and `items.bag_id`, so without it they fail to open or search boxes. Applying 0005 on its own is safe at any time.
 - [Migration 0006](apps/worker/migrations/0006_better_auth.sql) replaces the old session, pending sign-in and native code tables with the Better Auth schema. The previous Worker stops signing people in once it runs, and the new Worker requires it.
 
-Workers Builds does not apply D1 migrations, and nothing stops it from deploying the new Worker before 0006. Apply the migrations first, then push or retry the build.
+Workers Builds does not apply D1 migrations, and `deploy:ci` holds the deploy until they are applied. Apply them, then retry the build.
 
 1. On the production client, add `https://bx.aranlucas.workers.dev/api/auth/callback/sidequest`. Set the Worker secrets `AUTH_CLIENT_ID`, `AUTH_CLIENT_SECRET` and `BETTER_AUTH_SECRET`.
 2. Record a D1 Time Travel bookmark with `cf d1 time-travel get-bookmark <database ID>`, using the ID in the `migrate` script of [`apps/worker/package.json`](apps/worker/package.json).

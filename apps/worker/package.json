@@ -7,6 +7,8 @@
     "build": "cf build",
     "migrate": "cf d1 migrations apply 52c32efc-6ee3-48d8-8b4e-f41ad071a511 --dir migrations",
     "migrate:local": "cf d1 migrations apply 52c32efc-6ee3-48d8-8b4e-f41ad071a511 --dir migrations --local",
+    "db:check:remote": "pending=$(cf d1 migrations list 52c32efc-6ee3-48d8-8b4e-f41ad071a511 --dir migrations) && [ \"$pending\" = '[]' ] || { printf 'Deploy stopped: bx has unapplied D1 migrations, or the check could not run.\\n%s\\nApply them with pnpm --filter @box/worker migrate, then retry the build. See \"Cloudflare Workers\" in README.md.\\n' \"$pending\" >&2; exit 1; }",
+    "deploy:ci": "pnpm run db:check:remote && cf deploy --no-provision",
     "types": "cf workers types",
     "typecheck": "pnpm types && tsc",
     "test": "vitest run",
