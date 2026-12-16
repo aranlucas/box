@@ -6,11 +6,7 @@ export const ISSUER = __BX_OIDC_ISSUER__ || 'https://auth.aranlucas.workers.dev/
 export const PROVIDER = 'sidequest';
 const scopes = ['openid', 'profile', 'email'];
 
-export function allowed(list: string | undefined, sub: string) {
-  return !!sub && !!list?.split(',').some((value) => value.trim() === sub);
-}
-
-export function upstream(clientId: string, clientSecret: string, list: string) {
+export function upstream(clientId: string, clientSecret: string) {
   return genericOAuth({
     config: [
       {
@@ -41,7 +37,7 @@ export function upstream(clientId: string, clientSecret: string, list: string) {
             typeof exp !== 'number' ||
             exp <= Date.now() / 1000 ||
             typeof sub !== 'string' ||
-            !allowed(list, sub)
+            !sub
           ) {
             return null;
           }

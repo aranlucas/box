@@ -6,19 +6,13 @@ import { bearer } from 'better-auth/plugins';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { drizzle } from 'drizzle-orm/d1';
 import * as schema from './schema.ts';
-import { allowed, PROVIDER, upstream } from './upstream-auth.ts';
+import { PROVIDER, upstream } from './upstream-auth.ts';
 import { PUBLIC_ORIGIN, randomToken } from '../util.ts';
 export type { User };
 
-const hasSubjects = (value?: string) => value?.split(',').some((s) => s.trim());
 const validSecret = (value?: string) => (value?.length ?? 0) >= 32;
 export function configured() {
-  return !!(
-    validSecret(env.BETTER_AUTH_SECRET) &&
-    env.AUTH_CLIENT_ID &&
-    env.AUTH_CLIENT_SECRET &&
-    hasSubjects(env.AUTH_ALLOWED_SUBS)
-  );
+  return !!(validSecret(env.BETTER_AUTH_SECRET) && env.AUTH_CLIENT_ID && env.AUTH_CLIENT_SECRET);
 }
 export function auth(signIn = false) {
   if (!configured()) {
@@ -37,9 +31,7 @@ export function auth(signIn = false) {
     emailAndPassword: { enabled: false },
     plugins: [
       bearer({ requireSignature: true }),
-      ...(signIn
-        ? [upstream(env.AUTH_CLIENT_ID, env.AUTH_CLIENT_SECRET, env.AUTH_ALLOWED_SUBS)]
-        : []),
+      ...(signIn ? [upstream(env.AUTH_CLIENT_ID, env.AUTH_CLIENT_SECRET)] : []),
     ],
   });
 }
@@ -57,7 +49,7 @@ export async function resolveUser(headers: Headers, sync = false): Promise<User 
   )
     .bind(session.user.id, PROVIDER)
     .first<string>('account_id');
-  if (!sub || !allowed(env.AUTH_ALLOWED_SUBS, sub)) {
+  if (!sub) {
     return null;
   }
   if (sync) {
