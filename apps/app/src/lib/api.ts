@@ -12,6 +12,7 @@ import type {
   PendingInvite,
   PrintJob,
   QueuedJob,
+  SpiceMatch,
 } from '@box/api';
 import type { LabelInput } from '@box/label';
 
@@ -127,6 +128,12 @@ export const api = {
       json('PUT', { items, bags, if_updated_at: ifUpdatedAt }),
     ).then((r) => r.box),
   deleteBox: (id: string) => request(`/boxes/${id}`, { method: 'DELETE' }),
+
+  /** Which typeface a photographed spice label is set in. The photo is not kept. */
+  matchSpiceFont: (houseId: string, photo: FormDataPhoto) =>
+    request<{ match: SpiceMatch }>('/spice-labels/match', inHouse(houseId, photoForm(photo))).then(
+      (r) => r.match,
+    ),
 
   // Shared printing within a house (see apps/worker/src/printing.ts).
   listPrinters: (houseId: string) =>

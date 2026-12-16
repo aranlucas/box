@@ -21,6 +21,7 @@ import { userFromRequest } from './auth/session.ts';
 import { canAccessHouse, enterHouse, houseRoutes, requireHouse, type HouseEnv } from './houses.ts';
 import { printingRoutes } from './printing.ts';
 import { searchBoxes } from './search.ts';
+import { matchSpiceFont } from './spice.ts';
 import { body } from './util.ts';
 import { serveWebFallback } from './web.ts';
 
@@ -210,6 +211,26 @@ api.post('/boxes/:id/photos', requireBoxAccess, async (c) => {
     ),
   ]);
   return c.json({ box: await editableBox(id), aiFailed: !extraction });
+});
+
+// Match a photographed spice label to a typeface, for printing more labels in the same style.
+// The photo is not kept. House members only: it spends the AI budget.
+api.post('/spice-labels/match', requireHouse, async (c) => {
+  const photo = await readPhoto(c);
+  try {
+    const match = await matchSpiceFont({
+      apiKey: env.OPENAI_API_KEY,
+      model: env.OPENAI_MODEL,
+      image: photo.bytes,
+      mediaType: photo.type,
+    });
+    return c.json({ match });
+  } catch (error) {
+    console.error('Spice font match failed', error);
+    throw new HTTPException(502, {
+      message: 'Couldn’t read that label. Try a closer photo, or pick a font yourself.',
+    });
+  }
 });
 
 // List / search.

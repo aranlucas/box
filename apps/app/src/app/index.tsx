@@ -267,6 +267,13 @@ function Boxes({ userId, house, houses }: { userId: string; house: House; houses
               </ExpoText>
             </ExpoButton>
           </Host>
+          <Button
+            label="Spice jar labels"
+            variant="ghost"
+            onPress={() => {
+              router.push({ pathname: '/spices', params: { house: house.id } });
+            }}
+          />
           <Field
             value={search.text}
             onChangeText={search.changeText}

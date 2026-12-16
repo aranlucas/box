@@ -10,6 +10,7 @@ import {
   type Bitmap,
 } from './bitmap';
 import { normalizeText } from './font';
+import { renderSpiceLabel, type SpiceLabel } from './spice';
 
 export { LABEL_H, LABEL_W };
 
@@ -17,7 +18,8 @@ export { LABEL_H, LABEL_W };
 export type BoxLabel = { kind: 'box'; number: number; title: string; url: string };
 /** A bag packed inside a box: "#14A" (box 14, bag A), its name, and a QR code that opens the bag. */
 export type BagLabel = { kind: 'bag'; number: number; bag: string; title: string; url: string };
-export type LabelInput = BoxLabel | BagLabel;
+/** Everything the printer can print: box and bag labels with a QR code, and spice-jar labels. */
+export type LabelInput = BoxLabel | BagLabel | SpiceLabel;
 
 const QR_AREA = LABEL_H; // square region on the left
 const QR_QUIET_MODULES = 4;
@@ -137,10 +139,11 @@ export const labelCode = (input: BoxLabel | BagLabel) =>
   input.kind === 'bag' ? `#${input.number}${input.bag}` : `#${input.number}`;
 
 /** How people refer to the label's container: "box #14", "bag #14A". */
-export const labelName = (input: LabelInput) => `${input.kind} ${labelCode(input)}`;
+export const labelName = (input: LabelInput) =>
+  input.kind === 'spice' ? `“${input.name}”` : `${input.kind} ${labelCode(input)}`;
 
 export function renderLabel(input: LabelInput): Bitmap {
-  return renderCodeLabel(input);
+  return input.kind === 'spice' ? renderSpiceLabel(input) : renderCodeLabel(input);
 }
 
 function renderCodeLabel(input: BoxLabel | BagLabel): Bitmap {

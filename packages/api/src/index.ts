@@ -1,6 +1,6 @@
 // The JSON the Worker sends and the app reads. Types only: both sides import from here, so a
 // change to a response shape fails the typecheck on whichever side was not updated.
-import type { LabelInput } from '@box/label';
+import type { LabelInput, LetterCase, SpiceFontId } from '@box/label';
 
 export type BoxStatus = 'packed' | 'unpacked';
 export type Item = { id: string; name: string; quantity: number | null; source: 'ai' | 'manual' };
@@ -37,6 +37,9 @@ export type Member = { user_id: string; name: string | null; email: string | nul
 export type PendingInvite = { id: string; created_at: number; expires_at: number };
 export type InviteStatus = 'valid' | 'used' | 'expired' | 'revoked';
 export type InviteInfo = { house_name: string; inviter_name: string | null; status: InviteStatus };
+
+/** The typeface and letter case of a spice label in a photo, and the spice's name as it reads (or ""). */
+export type SpiceMatch = { font: SpiceFontId; letterCase: LetterCase; name: string };
 
 /** A device in the house that has a printer connected right now (a row of the connection status table). */
 export type HouseholdPrinter = {

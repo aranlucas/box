@@ -5,6 +5,8 @@ export const preferenceKeys = {
   deviceId: 'device-id',
   houseId: 'house-id',
   printerId: 'printer-device-id',
+  /** The font and letter case spice labels last printed in, as JSON. */
+  spiceStyle: 'spice-style',
 } as const;
 
 type PreferenceKey = (typeof preferenceKeys)[keyof typeof preferenceKeys];

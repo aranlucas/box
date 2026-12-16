@@ -7,7 +7,8 @@
   "types": "src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./webBluetooth": "./src/webBluetooth.ts"
+    "./webBluetooth": "./src/webBluetooth.ts",
+    "./spiceFonts": "./src/spiceFonts.ts"
   },
   "scripts": {
     "test": "vitest run",
@@ -17,7 +18,9 @@
     "qrcode-generator": "1.4.4"
   },
   "devDependencies": {
+    "opentype.js": "^2.0.2",
     "typescript": "^7.0.2",
     "vitest": "^5.1.1"
-  }
+  },
+  "sideEffects": false
 }

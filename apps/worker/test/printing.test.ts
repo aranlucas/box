@@ -45,6 +45,11 @@ test.each([
     { kind: 'bag', number: 3, bag: 'A', title: 'Screws', url: 'https://x/b/AAAA0001/A' },
     { kind: 'bag', number: 3, bag: 'A', title: 'Screws', url: 'https://x/b/AAAA0001/A' },
   ],
+  [
+    'a spice label',
+    { kind: 'spice', name: 'Cumin', font: 'script', letterCase: 'upper' },
+    { kind: 'spice', name: 'Cumin', font: 'script', letterCase: 'upper' },
+  ],
 ])('relays %s without losing fields', async (_, sent, relayed) => {
   const { label } = await import('../src/printing.ts');
   expect(label.parse(JSON.parse(JSON.stringify(label.parse(sent))))).toEqual(relayed);

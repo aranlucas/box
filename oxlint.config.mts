@@ -26,7 +26,12 @@ export default defineConfig({
     reportUnusedDisableDirectives: 'error',
     respectEslintDisableDirectives: false,
   },
-  ignorePatterns: ['apps/app/dist/**', 'apps/app/android/app/build/**'],
+  // packages/label/src/fonts: generated glyph data (scripts/build-spice-fonts.mjs).
+  ignorePatterns: [
+    'apps/app/dist/**',
+    'apps/app/android/app/build/**',
+    'packages/label/src/fonts/**',
+  ],
   jsPlugins: [
     { name: 'import-js', specifier: 'eslint-plugin-import' },
     { name: 'react-js', specifier: 'eslint-plugin-react' },
@@ -186,6 +191,24 @@ export default defineConfig({
         'typescript/no-unsafe-member-access': 'off',
         'typescript/no-unsafe-return': 'off',
         'typescript/no-unsafe-unary-minus': 'off',
+        'typescript/restrict-template-expressions': 'off',
+      },
+    },
+    {
+      files: ['packages/label/scripts/build-spice-fonts.mjs'],
+      env: { node: true },
+      rules: {
+        // A dev-only generator: it reports progress, and fetches one font at a time in a fixed order.
+        'no-console': 'off',
+        'no-await-in-loop': 'off',
+        // opentype.js is CommonJS: Node only exposes `parse` through the default import.
+        'import/no-named-as-default-member': 'off',
+        // opentype.js ships no types, so every value read from a parsed font is `any`.
+        'typescript/no-unsafe-argument': 'off',
+        'typescript/no-unsafe-assignment': 'off',
+        'typescript/no-unsafe-call': 'off',
+        'typescript/no-unsafe-member-access': 'off',
+        'typescript/no-unsafe-return': 'off',
         'typescript/restrict-template-expressions': 'off',
       },
     },

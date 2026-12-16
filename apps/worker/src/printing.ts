@@ -8,6 +8,7 @@
 // Every route runs behind requireHouse (x-house-id), and every query is scoped to that house.
 import type { HouseholdPrinter, PrintJob, PrintJobStatus, QueuedJob } from '@box/api';
 import type { LabelInput } from '@box/label';
+import { LETTER_CASES, SPICE_FONT_IDS } from '@box/label/spiceFonts';
 import { env } from 'cloudflare:workers';
 import { Hono } from 'hono';
 import { z } from 'zod';
@@ -40,6 +41,12 @@ export const label = z.preprocess(
     [
       z.object({ kind: z.literal('box'), ...onBox }),
       z.object({ kind: z.literal('bag'), bag: z.string().regex(/^[A-Z]$/), ...onBox }),
+      z.object({
+        kind: z.literal('spice'),
+        name: z.string().max(80),
+        font: z.enum(SPICE_FONT_IDS),
+        letterCase: z.enum(LETTER_CASES),
+      }),
     ],
     'Missing label',
   ),
