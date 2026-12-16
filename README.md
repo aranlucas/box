@@ -33,7 +33,7 @@ For a new deployment, create a confidential Box web client in [Auth’s operator
 
 Set Worker secrets `AUTH_CLIENT_ID`, `AUTH_CLIENT_SECRET`, a fresh `BETTER_AUTH_SECRET` (generate with `openssl rand -hex 32`) and `AUTH_ALLOWED_SUBS` (comma-separated exact shared user IDs, including existing members). Missing configuration blocks sign-in. Removing a subject blocks access on the next request. There is no public registration or development login.
 
-For existing deployments, follow the [0006 maintenance window](#0006-maintenance-window). **Everyone signs in again once.** Pending sign-ins and native codes expire at cutover. Existing Box users, house memberships and inventory stay intact because the Sidequest account ID matches `users.auth_sub`. No identity conversion is needed.
+For existing deployments, follow the [Better Auth upgrade](#better-auth-upgrade-migrations-0005-and-0006). **Everyone signs in again once.** Pending sign-ins and native codes expire at cutover. Existing Box users, house memberships and inventory stay intact because the Sidequest account ID matches `users.auth_sub`. No identity conversion is needed.
 
 ## Develop locally
 
@@ -89,16 +89,22 @@ See the [D30 protocol notes](docs/superpowers/specs/2026-11-18-moving-box-tracke
 
 The production Worker is `bx`. Its short hostname is encoded in printed labels. Cloudflare Workers Builds uses `main` and the repository root, with `pnpm check && pnpm build:web` as the build command and `pnpm --filter @box/worker exec cf deploy --no-provision` as the deploy command. Apply required D1 migrations before deploying code that uses them.
 
-#### 0006 maintenance window
+#### Better Auth upgrade (migrations 0005 and 0006)
 
-[Migration 0006](apps/worker/migrations/0006_better_auth.sql) drops the session, pending sign-in and native code tables used by the old Worker. The new Worker requires the replacement schema. Schedule downtime for this upgrade.
+A database last migrated before 2.0 has two pending migrations. Apply both, then deploy straight away. **Everyone signs in again once.** Users, houses and inventory are kept. Signed-in use is down from the migration until the new Worker is live, usually a few minutes.
 
-1. Pause automatic deploys. On the existing production client, add `https://bx.aranlucas.workers.dev/api/auth/callback/sidequest` and keep the old `/auth/callback` registered through cutover. Prepare the production secrets and run `pnpm build:web` before downtime.
-2. Close public access to the web app and API, drain requests and back up D1. Confirm the backup can be restored.
-3. Check that 0006 is the only pending migration. Run `pnpm --filter @box/worker migrate` once using the tracked migration runner, then immediately deploy with `pnpm --filter @box/worker exec cf deploy --no-provision`.
-4. With access restricted to operators, verify fresh sign-in and access to an existing house on both web and Android. Reopen traffic, resume automatic deploys and remove the old `/auth/callback` from the client.
+- [Migration 0005](apps/worker/migrations/0005_bags.sql) adds bags. It is additive. Workers built from 1.8.0 onward already query `bags` and `items.bag_id`, so without it they fail to open or search boxes. Applying 0005 on its own is safe at any time.
+- [Migration 0006](apps/worker/migrations/0006_better_auth.sql) replaces the old session, pending sign-in and native code tables with the Better Auth schema. The previous Worker stops signing people in once it runs, and the new Worker requires it.
 
-If verification fails, keep traffic closed. **Rolling back only the Worker is insufficient.** Restore the pre-migration D1 backup and the matching Worker, then verify the old login flow before reopening.
+`AUTH_ALLOWED_SUBS` is a required secret, so deploys of the new Worker fail until it is set. That keeps Workers Builds from shipping it before 0006. Setting the secret lets the next build deploy, so set it only when you are ready to cut over.
+
+1. On the production client, add `https://bx.aranlucas.workers.dev/api/auth/callback/sidequest`. Set the Worker secrets `AUTH_CLIENT_ID`, `AUTH_CLIENT_SECRET` and `BETTER_AUTH_SECRET`, then `AUTH_ALLOWED_SUBS` last.
+2. Record a D1 Time Travel bookmark with `cf d1 time-travel get-bookmark <database ID>`, using the ID in the `migrate` script of [`apps/worker/package.json`](apps/worker/package.json).
+3. Run `pnpm --filter @box/worker migrate`. It applies 0005 and then 0006. Check that `d1_migrations` lists both.
+4. Deploy at once: retry the latest Workers Build for `main`, or run `pnpm build:web` followed by `pnpm --filter @box/worker exec cf deploy --no-provision`.
+5. Sign in on web and Android and open an existing house. Then remove the old `/auth/callback` from the client.
+
+To roll back, restore D1 with `cf d1 time-travel restore <database ID> --bookmark <bookmark>` and redeploy the earlier Worker version that matches it. **Rolling back only the Worker is insufficient**, because the old Worker cannot use the 0006 schema.
 
 #### Routine deployments
 
