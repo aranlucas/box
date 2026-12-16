@@ -667,11 +667,40 @@ try {
     assert.equal((await call('GET', '/api/invites/doesnotexist', { token: D })).status, 404);
   });
 
-  await check('logout ends the session', async () => {
-    const t = await login('erin');
-    assert.equal((await call('POST', '/auth/logout', { token: t })).status, 200);
-    assert.equal((await call('GET', '/api/me', { token: t })).data.user, null);
-  });
+  for (const client of ['native', 'web']) {
+    await check(
+      `${client} logout fails when D1 rejects deletion and revokes on retry`,
+      async () => {
+        const cookieName = '__Secure-better-auth.session_token';
+        const credentials =
+          client === 'native'
+            ? { token: await login('erin') }
+            : { cookie: cookieFrom(await oidcFlow({ sub: 'erin', name: 'Erin' }), cookieName) };
+        const me = async () => (await call('GET', '/api/me', credentials)).data.user;
+        assert.ok(await me());
+        const db = sqliteFile();
+        execFileSync('sqlite3', [
+          db,
+          "CREATE TRIGGER block_logout BEFORE DELETE ON session BEGIN SELECT RAISE(ABORT, 'delete failed'); END;",
+        ]);
+        try {
+          const failed = await call('POST', '/auth/logout', credentials);
+          assert.equal(failed.status, 503);
+          assert.match(failed.data.error, /try again/i);
+          assert.equal(cookieFrom(failed, cookieName), null);
+          assert.ok(await me());
+        } finally {
+          execFileSync('sqlite3', [db, 'DROP TRIGGER block_logout']);
+        }
+        const retry = await call('POST', '/auth/logout', credentials);
+        assert.equal(retry.status, 200);
+        if (client === 'web') {
+          assert.equal(cookieFrom(retry, cookieName), `${cookieName}=`);
+        }
+        assert.equal(await me(), null);
+      },
+    );
+  }
 
   await check('label sign-in resumes bag paths and rejects open redirects', async () => {
     const path = `/b/${garageBox}/A`;
