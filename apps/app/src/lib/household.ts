@@ -12,7 +12,7 @@ import { focusManager, skipToken, useQuery } from '@tanstack/react-query';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useSyncExternalStore } from 'react';
 
-import type { LabelInput } from '@box/label';
+import { labelName, type LabelInput } from '@box/label';
 
 import { api, type HouseholdPrinter, type QueuedJob } from './api';
 import { deviceName, getDeviceId } from './device';
@@ -175,7 +175,7 @@ async function printRemote(label: LabelInput, houseId: string, deviceId: string)
     const deadline = Date.now() + JOB_TIMEOUT_MS;
     const unconfirmed = (reason: string) =>
       new Error(
-        `${reason.replace(/\.$/, '')}. The label for box #${label.number} may have printed. Check the printer before trying again.`,
+        `${reason.replace(/\.$/, '')}. The label for ${labelName(label)} may have printed. Check the printer before trying again.`,
       );
     // A plain loop rather than a polled query: the caller is a mutation awaiting one job's outcome.
     while (job.status === 'queued' || job.status === 'printing') {

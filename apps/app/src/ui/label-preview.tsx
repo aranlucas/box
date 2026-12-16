@@ -1,9 +1,9 @@
 import { renderLabel, setBit, type Bitmap, type LabelInput } from '@box/label';
-import { useMemo } from 'react';
 import { Image } from 'react-native';
 
 import { toBase64 } from '@/lib/util';
 
+import { previewUri } from './label-cache';
 import { labelStyle } from './label-style';
 
 const HEADERS = 14 + 40 + 8; // file header + info header + 2-colour palette
@@ -38,11 +38,8 @@ function toBmpDataUri(bmp: Bitmap): string {
 }
 
 /** On-screen preview of exactly what the D30 will print. */
-export function LabelPreview({ number, title, url }: LabelInput) {
-  const uri = useMemo(
-    () => toBmpDataUri(renderLabel({ number, title, url })),
-    [number, title, url],
-  );
+export function LabelPreview({ label }: { label: LabelInput }) {
+  const uri = previewUri(label, (l) => toBmpDataUri(renderLabel(l)));
   return (
     <Image
       source={{ uri }}

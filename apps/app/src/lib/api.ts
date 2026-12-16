@@ -1,4 +1,5 @@
 import type {
+  BagInput,
   Box,
   BoxPatch,
   BoxSummary,
@@ -25,6 +26,8 @@ export const displayName = (person: { name: string | null; email: string | null 
   person.name?.trim() || person.email?.trim() || undefined;
 
 export const boxUrl = (id: string) => `${publicOrigin()}/b/${id}`;
+/** Path-only and uppercase-safe, so the bag's QR code stays in compact alphanumeric mode. */
+export const bagUrl = (boxId: string, code: string) => `${boxUrl(boxId)}/${code}`;
 export const photoUrl = (id: string) => `${API_BASE}/api/photos/${id}`;
 
 export class ApiError extends Error {
@@ -114,11 +117,14 @@ export const api = {
     request<BoxWithAi>(`/boxes/${id}/photos`, photoForm(photo)),
   updateBox: (id: string, patch: BoxPatch) =>
     request<{ box: Box }>(`/boxes/${id}`, json('PATCH', patch)).then((r) => r.box),
-  /** ifUpdatedAt: the box version the editor started from; the server answers 409 if it changed. */
-  saveItems: (id: string, items: ItemInput[], ifUpdatedAt: number) =>
+  /**
+   * Replace the loose items and every bag. ifUpdatedAt: the box version the editor started from;
+   * the server answers 409 if it changed.
+   */
+  saveContents: (id: string, items: ItemInput[], bags: BagInput[], ifUpdatedAt: number) =>
     request<{ box: Box }>(
       `/boxes/${id}/items`,
-      json('PUT', { items, if_updated_at: ifUpdatedAt }),
+      json('PUT', { items, bags, if_updated_at: ifUpdatedAt }),
     ).then((r) => r.box),
   deleteBox: (id: string) => request(`/boxes/${id}`, { method: 'DELETE' }),
 

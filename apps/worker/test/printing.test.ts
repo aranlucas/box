@@ -33,3 +33,19 @@ test.each([
     expect(await response.json()).toMatchObject({ job: { status: 'failed', via: null, claimed } });
   },
 );
+
+test.each([
+  [
+    'a box label from a build before bags',
+    { number: 3, title: 'Books', url: 'https://x/b/AAAA0001' },
+    { kind: 'box', number: 3, title: 'Books', url: 'https://x/b/AAAA0001' },
+  ],
+  [
+    'a bag label',
+    { kind: 'bag', number: 3, bag: 'A', title: 'Screws', url: 'https://x/b/AAAA0001/A' },
+    { kind: 'bag', number: 3, bag: 'A', title: 'Screws', url: 'https://x/b/AAAA0001/A' },
+  ],
+])('relays %s without losing fields', async (_, sent, relayed) => {
+  const { label } = await import('../src/printing.ts');
+  expect(label.parse(JSON.parse(JSON.stringify(label.parse(sent))))).toEqual(relayed);
+});

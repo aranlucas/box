@@ -1,7 +1,15 @@
 import { describe, expect, test } from 'vitest';
 
 import type { Box } from '../src/lib/api';
-import { afterPhoto, afterSave, changes, newItem, toDraft } from '../src/lib/draft';
+import {
+  afterPhoto,
+  afterSave,
+  changes,
+  newBag,
+  newItem,
+  nextBagCode,
+  toDraft,
+} from '../src/lib/draft';
 
 const box = (over: Partial<Box> = {}): Box => ({
   id: 'B1',
@@ -17,6 +25,7 @@ const box = (over: Partial<Box> = {}): Box => ({
     { id: 'i1', name: 'pan', quantity: 1, source: 'ai' },
     { id: 'i2', name: 'pot', quantity: null, source: 'ai' },
   ],
+  bags: [],
   photos: [],
   can_edit: true,
   ...over,
@@ -33,13 +42,16 @@ describe('changes', () => {
     const base = box();
     const draft = { ...toDraft(base), room: 'Pantry' };
     // someone else added an item on the server; our base is still the old version
-    expect(changes({ base, draft }).items).toBeUndefined();
+    expect(changes({ base, draft }).contents).toBeUndefined();
   });
 
   test('editing an item sends the full list', () => {
     const base = box();
     const items = base.items.map((item) => (item.name === 'pan' ? { ...item, quantity: 2 } : item));
-    expect(changes({ base, draft: { ...toDraft(base), items } }).items).toEqual(items);
+    expect(changes({ base, draft: { ...toDraft(base), items } }).contents).toEqual({
+      items,
+      bags: [],
+    });
   });
 
   test('an emptied title falls back to "Box N"', () => {
@@ -101,6 +113,36 @@ describe('newItem', () => {
   test('a typed-in row counts as a change to the item list', () => {
     const base = box();
     const items = [...base.items, newItem('tape')];
-    expect(changes({ base, draft: { ...toDraft(base), items } }).items).toEqual(items);
+    expect(changes({ base, draft: { ...toDraft(base), items } }).contents).toEqual({
+      items,
+      bags: [],
+    });
+  });
+});
+
+describe('bags', () => {
+  const screws = { id: 'g1', code: 'A', name: 'Screws', items: [] };
+
+  test('adding, renaming or filling a bag is a change to the contents', () => {
+    const base = box({ bags: [screws] });
+    const start = toDraft(base);
+    const added = { ...start, bags: [...start.bags, newBag('B')] };
+    const renamed = { ...start, bags: [{ ...screws, name: 'Bolts' }] };
+    const filled = { ...start, bags: [{ ...screws, items: [newItem('M4 bolt')] }] };
+    for (const draft of [added, renamed, filled]) {
+      expect(changes({ base, draft }).contents).toEqual({ items: base.items, bags: draft.bags });
+    }
+  });
+
+  test('a new bag takes the letter after the highest one, even one removed in this edit', () => {
+    const base = box({ bags: [screws, { ...screws, id: 'g2', code: 'B' }] });
+    const draft = { ...toDraft(base), bags: [screws] };
+    expect(nextBagCode(draft, base)).toBe('C');
+    expect(nextBagCode(toDraft(box()), box())).toBe('A');
+  });
+
+  test('there is no letter after Z', () => {
+    const bags = Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ', (code) => ({ ...screws, code }));
+    expect(nextBagCode(toDraft(box({ bags })), box({ bags }))).toBeUndefined();
   });
 });

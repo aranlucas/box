@@ -1,5 +1,9 @@
 import { glyph, GLYPH_H, GLYPH_W } from './font';
 
+/** 40 x 12 mm label at 8 dots/mm, landscape (as read). */
+export const LABEL_W = 320;
+export const LABEL_H = 96;
+
 /** 1 byte per pixel, 1 = black. */
 export type Bitmap = {
   width: number;

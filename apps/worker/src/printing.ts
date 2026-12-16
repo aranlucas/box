@@ -26,9 +26,23 @@ const DAY_MS = 86_400_000;
 
 const deviceId = z.string('Missing deviceId').trim().min(1, 'Missing deviceId').max(64);
 const name = z.string().trim().min(1).max(80);
-const label = z.object(
-  { number: z.int(), title: z.string().max(200), url: z.string().trim().min(1).max(300) },
-  'Missing label',
+const onBox = {
+  number: z.int(),
+  title: z.string().max(200),
+  url: z.string().trim().min(1).max(300),
+};
+export const label = z.preprocess(
+  // Builds from before bags send a box label without `kind`, and jobs queued by them carry none.
+  (value) =>
+    value && typeof value === 'object' && !('kind' in value) ? { ...value, kind: 'box' } : value,
+  z.discriminatedUnion(
+    'kind',
+    [
+      z.object({ kind: z.literal('box'), ...onBox }),
+      z.object({ kind: z.literal('bag'), bag: z.string().regex(/^[A-Z]$/), ...onBox }),
+    ],
+    'Missing label',
+  ),
 ) satisfies z.ZodType<LabelInput>;
 
 const heartbeat = z.object({

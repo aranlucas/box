@@ -1,10 +1,10 @@
-import { titleLayout } from '@box/label';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { titleLayout, type LabelInput } from '@box/label';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { router, Stack } from 'expo-router';
-import { startTransition, useActionState, useState } from 'react';
+import { useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { api, boxUrl, isApiError, type Box, type Item } from '@/lib/api';
+import { api, bagUrl, boxUrl, isApiError, type Bag, type Box, type Item } from '@/lib/api';
 import { refreshHouseBoxes } from '@/lib/boxes';
 import { confirm } from '@/lib/confirm';
 import {
@@ -12,21 +12,22 @@ import {
   afterSave,
   changes,
   hasChanges,
+  newBag,
   newItem,
+  nextBagCode,
   toDraft,
   type Draft,
   type Edit,
 } from '@/lib/draft';
-import { printAnywhere } from '@/lib/household';
 import { takeBoxPhoto } from '@/lib/photo';
 import { queries } from '@/lib/queries';
-import { count, errorMessage } from '@/lib/util';
+import { count } from '@/lib/util';
 
 import { Banner, BoxKicker, Button, Card, Field, Screen } from './components';
 import { styles } from './styles';
-import { LabelPreview } from './label-preview';
 import { Photos } from './photos';
-import { PrinterButton, PrinterSheet, usePrinting } from './printer-bar';
+import { PrintControls } from './print-controls';
+import { PrinterButton, PrinterSheet } from './printer-bar';
 import { colors, radius, space, TAP } from './theme';
 
 // Android scrolls an overflowing single-line TextInput to its end, so long names show up
@@ -78,9 +79,11 @@ export function BoxEditor({ box, fresh }: { box: Box; fresh?: Fresh }) {
   // so it can't silently overwrite someone else's additions (server answers 409).
   const save = useMutation({
     mutationFn: async ({ base, draft: saved }: Edit) => {
-      const { items, meta } = changes({ base, draft: saved });
-      const withItems = items ? await api.saveItems(base.id, items, base.updated_at) : base;
-      return Object.keys(meta).length > 0 ? api.updateBox(base.id, meta) : withItems;
+      const { contents, meta } = changes({ base, draft: saved });
+      const withContents = contents
+        ? await api.saveContents(base.id, contents.items, contents.bags, base.updated_at)
+        : base;
+      return Object.keys(meta).length > 0 ? api.updateBox(base.id, meta) : withContents;
     },
     onSuccess: (next, saved) => {
       cache(next);
@@ -210,15 +213,63 @@ export function BoxEditor({ box, fresh }: { box: Box; fresh?: Fresh }) {
         )}
       </View>
 
-      <PrintCard
-        box={box}
-        title={draft.title}
-        hasEdits={!!unsaved}
-        saved={saved}
-        saveError={save.error}
-      />
+      <Card style={s.labelCard}>
+        <PrintControls
+          houseId={box.house_id}
+          preview={{
+            kind: 'box',
+            number: box.number,
+            title: draft.title || `Box ${box.number}`,
+            url: boxUrl(box.id),
+          }}
+          toPrint={async () => {
+            const current = await saved();
+            return {
+              kind: 'box',
+              number: current.number,
+              title: current.title,
+              url: boxUrl(current.id),
+            };
+          }}
+          hasEdits={!!unsaved}
+          saveError={save.error}
+        />
+      </Card>
 
-      <Contents items={draft.items} onChange={(items) => change({ items })} />
+      <Card>
+        <View style={styles.spread}>
+          <Text style={styles.h2} accessibilityRole="header">
+            Contents
+          </Text>
+          <Text style={styles.muted}>{count(draft.items.length, 'item')}</Text>
+        </View>
+        <ItemList items={draft.items} onChange={(items) => change({ items })} />
+      </Card>
+
+      {draft.bags.map((bag) => (
+        <BagCard
+          // The letter, not the id: saving gives every bag a new id, and remounting the card
+          // mid "Save & print" would drop the print's progress and result.
+          key={bag.code}
+          box={box}
+          bag={bag}
+          onChange={(next) => {
+            change({ bags: draft.bags.map((other) => (other.code === bag.code ? next : other)) });
+          }}
+          onRemove={() => {
+            change({ bags: draft.bags.filter((other) => other.code !== bag.code) });
+          }}
+          hasEdits={!!unsaved}
+          saved={saved}
+          saveError={save.error}
+        />
+      ))}
+      <AddBag
+        code={edit ? nextBagCode(draft, edit.base) : nextBagCode(draft, box)}
+        onAdd={(code) => {
+          change({ bags: [...draft.bags, newBag(code)] });
+        }}
+      />
 
       <Card>
         <Field
@@ -292,59 +343,112 @@ async function photographBox(current: Box) {
   return { box, message };
 }
 
-function PrintCard({
+/** A bag packed in the box: its name, its own items, and its own label ("#14A"). */
+function BagCard({
   box,
-  title,
+  bag,
+  onChange,
+  onRemove,
   hasEdits,
   saved,
   saveError,
 }: {
   box: Box;
-  title: string;
+  bag: Bag;
+  onChange: (bag: Bag) => void;
+  onRemove: () => void;
   hasEdits: boolean;
   saved: () => Promise<Box> | Box;
   saveError: Error | null;
 }) {
-  const { printer, via, availability } = usePrinting(box.house_id);
-  useQuery(queries.printerReconnect());
-
-  const [result, print, pending] = useActionState<string | Error | undefined>(async () => {
-    try {
-      const current = await saved();
-      const printedBy = await printAnywhere(
-        { number: current.number, title: current.title, url: boxUrl(current.id) },
-        current.house_id,
-      );
-      return printedBy
-        ? `Label for box #${current.number} printed via ${printedBy}.`
-        : `Label for box #${current.number} sent to the printer.`;
-    } catch (error) {
-      return error instanceof Error ? error : new Error(errorMessage(error));
+  const bagLabel = (number: number, name: string, boxId: string): LabelInput => ({
+    kind: 'bag',
+    number,
+    bag: bag.code,
+    title: name,
+    url: bagUrl(boxId, bag.code),
+  });
+  /** An empty bag goes straight away; one with items asks first. */
+  async function remove() {
+    if (
+      bag.items.length === 0 ||
+      (await confirm(
+        'Remove bag',
+        `Remove bag #${box.number}${bag.code} and the ${count(bag.items.length, 'item')} in it?`,
+        'Remove',
+      ))
+    ) {
+      onRemove();
     }
-  }, undefined);
+  }
   return (
-    <Card style={s.labelCard}>
-      <LabelPreview number={box.number} title={title || `Box ${box.number}`} url={boxUrl(box.id)} />
-      <View style={s.printing}>
-        <Button
-          label={`${hasEdits ? 'Save & print label' : 'Print label'}${via ? ` via ${via.device_name}` : ''}`}
-          big
-          busy={pending || printer.status === 'printing'}
-          disabled={availability === 'unavailable'}
-          onPress={() => {
-            startTransition(print);
-          }}
-        />
-        {!pending && typeof result === 'string' ? <Banner tone="success">{result}</Banner> : null}
-        {!pending && result instanceof Error && result !== saveError ? (
-          <Banner tone="error">{result.message}</Banner>
-        ) : null}
+    <Card>
+      <View style={styles.spread}>
+        <Text style={styles.kicker}>Bag #{`${box.number}${bag.code}`}</Text>
+        <Text style={styles.muted}>{count(bag.items.length, 'item')}</Text>
       </View>
+      <TextInput
+        value={bag.name}
+        onChangeText={(name) => {
+          onChange({ ...bag, name: oneLine(name) });
+        }}
+        {...wrapOnAndroid}
+        style={s.bagName}
+        accessibilityLabel={`Name of bag ${bag.code}`}
+        placeholder="What’s in the bag? e.g. Bed frame screws"
+        placeholderTextColor={colors.muted}
+      />
+      {titleLayout(bag.name).fits ? null : (
+        <Text style={styles.error}>Too long for the label — it will be cut off.</Text>
+      )}
+      <ItemList
+        items={bag.items}
+        onChange={(items) => {
+          onChange({ ...bag, items });
+        }}
+      />
+      <View style={s.bagLabel}>
+        <PrintControls
+          houseId={box.house_id}
+          preview={bagLabel(box.number, bag.name, box.id)}
+          toPrint={async () => {
+            const current = await saved();
+            const printed = current.bags.find((other) => other.code === bag.code);
+            if (!printed) {
+              throw new Error(`Bag ${bag.code} was removed. Reload the box to see its bags.`);
+            }
+            return bagLabel(current.number, printed.name, current.id);
+          }}
+          hasEdits={hasEdits}
+          saveError={saveError}
+        />
+      </View>
+      <Button
+        label="Remove bag"
+        variant="ghost"
+        onPress={() => {
+          void remove();
+        }}
+      />
     </Card>
   );
 }
 
-function Contents({ items, onChange }: { items: Item[]; onChange: (items: Item[]) => void }) {
+function AddBag({ code, onAdd }: { code: string | undefined; onAdd: (code: string) => void }) {
+  return code ? (
+    <Button
+      label="Add a bag inside this box"
+      variant="secondary"
+      onPress={() => {
+        onAdd(code);
+      }}
+    />
+  ) : (
+    <Text style={styles.muted}>This box has bags A to Z, the most one box can hold.</Text>
+  );
+}
+
+function ItemList({ items, onChange }: { items: Item[]; onChange: (items: Item[]) => void }) {
   const [newName, setNewName] = useState('');
   const setItem = (id: string, fields: Partial<Item>) => {
     onChange(items.map((item) => (item.id === id ? { ...item, ...fields } : item)));
@@ -359,13 +463,7 @@ function Contents({ items, onChange }: { items: Item[]; onChange: (items: Item[]
   }
 
   return (
-    <Card>
-      <View style={styles.spread}>
-        <Text style={styles.h2} accessibilityRole="header">
-          Contents
-        </Text>
-        <Text style={styles.muted}>{count(items.length, 'item')}</Text>
-      </View>
+    <>
       {items.map((item) => (
         <View key={item.id} style={s.itemRow}>
           <TextInput
@@ -415,7 +513,7 @@ function Contents({ items, onChange }: { items: Item[]; onChange: (items: Item[]
         />
         <Button label="Add" variant="secondary" disabled={!newName.trim()} onPress={addItem} />
       </View>
-    </Card>
+    </>
   );
 }
 
@@ -429,7 +527,15 @@ const s = StyleSheet.create({
     borderBottomColor: colors.line,
   },
   labelCard: { alignItems: 'center' },
-  printing: { alignSelf: 'stretch', gap: space(2) },
+  bagLabel: { alignItems: 'center', gap: space(3) },
+  bagName: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: colors.ink,
+    paddingVertical: space(1),
+    borderBottomWidth: 2,
+    borderBottomColor: colors.line,
+  },
   itemRow: { flexDirection: 'row', alignItems: 'center', gap: space(2) },
   itemInput: {
     minHeight: TAP,

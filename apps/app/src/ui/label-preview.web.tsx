@@ -1,11 +1,11 @@
 import { bitmapToRGBA, renderLabel, type LabelInput } from '@box/label';
-import { useMemo } from 'react';
 import { Image, type ImageStyle } from 'react-native';
 
+import { previewUri } from './label-cache';
 import { labelStyle } from './label-style';
 
-function toPngDataUri({ number, title, url }: LabelInput): string | undefined {
-  const bmp = renderLabel({ number, title, url });
+function toPngDataUri(label: LabelInput): string | undefined {
+  const bmp = renderLabel(label);
   const canvas = document.createElement('canvas');
   canvas.width = bmp.width;
   canvas.height = bmp.height;
@@ -18,8 +18,8 @@ function toPngDataUri({ number, title, url }: LabelInput): string | undefined {
 }
 
 /** On-screen preview of exactly what the D30 will print. */
-export function LabelPreview({ number, title, url }: LabelInput) {
-  const uri = useMemo(() => toPngDataUri({ number, title, url }), [number, title, url]);
+export function LabelPreview({ label }: { label: LabelInput }) {
+  const uri = previewUri(label, toPngDataUri);
   return uri ? (
     <Image source={{ uri }} accessibilityLabel="Label preview" style={[labelStyle, crisp]} />
   ) : null;

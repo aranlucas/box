@@ -8,6 +8,7 @@ import {
   chunks,
   encodeD30,
   inkCoverage,
+  labelCode,
   renderLabel,
   titleLayout,
   type Bitmap,
@@ -87,8 +88,16 @@ describe('titleLayout', () => {
   });
 });
 
+/** Width in dots of the QR code at the label's left edge. */
+function qrWidth(bmp: Bitmap) {
+  const first = bmp.data.findIndex((dot, i) => dot === 1 && i % bmp.width < LABEL_H);
+  const rowStart = first - (first % bmp.width);
+  return bmp.data.subarray(rowStart, rowStart + LABEL_H).lastIndexOf(1) + 1 - (first - rowStart);
+}
+
 describe('renderLabel', () => {
   const input = {
+    kind: 'box' as const,
     number: 14,
     title: 'Kitchen glassware',
     url: 'https://bx.example.workers.dev/b/K7Q2M9P4',
@@ -150,6 +159,13 @@ describe('renderLabel', () => {
   it('builds a complete job', () => {
     const job = buildJob(input);
     expect(job.data.length).toBe(3840);
+  });
+
+  it('prints a bag as box number + bag letter, with a QR code as dense as the box label', () => {
+    const bag = { ...input, kind: 'bag' as const, bag: 'A', url: `${input.url}/A` };
+    expect(labelCode(bag)).toBe('#14A');
+    expect(qrWidth(renderLabel(bag))).toBe(qrWidth(renderLabel(input)));
+    expect(bitmapToAscii(renderLabel(bag))).not.toBe(bitmapToAscii(renderLabel(input)));
   });
 
   it('converts to RGBA', () => {

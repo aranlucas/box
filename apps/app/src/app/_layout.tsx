@@ -35,7 +35,8 @@ export default function RootLayout() {
           <Stack screenOptions={screenOptions}>
             <Stack.Screen name="index" options={{ title: 'Box', headerShown: false }} />
             <Stack.Screen name="new" options={{ title: 'New box' }} />
-            <Stack.Screen name="b/[id]" options={{ title: 'Box' }} />
+            <Stack.Screen name="b/[id]/index" options={{ title: 'Box' }} />
+            <Stack.Screen name="b/[id]/[bag]" options={{ title: 'Bag' }} />
             <Stack.Screen name="settings" options={{ title: 'Settings' }} />
             <Stack.Screen name="invite/[token]" options={{ title: 'Invite' }} />
             <Stack.Screen name="auth" options={{ headerShown: false }} />

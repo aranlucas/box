@@ -22,11 +22,14 @@ describe('Expo web fallback', () => {
     },
   );
 
-  it('serves the shell for a box deep link', async () => {
-    const assets = { fetch: vi.fn(async () => new Response('<!doctype html>')) };
-    const response = await serveWebFallback(new Request(`${origin}/b/ABC01234`), assets);
+  it.each(['/b/ABC01234', '/b/ABC01234/A'])(
+    'serves the shell for the deep link %s',
+    async (path) => {
+      const assets = { fetch: vi.fn(async () => new Response('<!doctype html>')) };
+      const response = await serveWebFallback(new Request(`${origin}${path}`), assets);
 
-    expect(response?.status).toBe(200);
-    expect(assets.fetch).toHaveBeenCalledWith(new URL('/', origin));
-  });
+      expect(response?.status).toBe(200);
+      expect(assets.fetch).toHaveBeenCalledWith(new URL('/', origin));
+    },
+  );
 });
