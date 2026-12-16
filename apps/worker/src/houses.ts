@@ -223,7 +223,8 @@ async function loadInvite(token: string) {
   return row && { hash, row, status: inviteStatus(row) };
 }
 
-houseRoutes.get('/invites/:token', async (c) => {
+houseRoutes.get('/invites/:token', requireUser, async (c) => {
+  c.header('cache-control', 'private, no-store');
   const invite = await loadInvite(c.req.param('token'));
   if (!invite) {
     return c.json({ error: 'Invite not found' }, 404);

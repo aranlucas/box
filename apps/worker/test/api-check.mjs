@@ -29,7 +29,9 @@ const jwk = { ...(await exportJWK(publicKey)), kid: 'test', alg: 'RS256', use: '
 const b64url = (buf) => buf.toString('base64url');
 const s256 = (v) => b64url(createHash('sha256').update(v).digest());
 const issued = new Map(); // code -> { nonce, challenge, sub, name }
+const profiles = new Map();
 const discovery = {
+  userinfo_endpoint: `${ISSUER}/oauth2/userinfo`,
   issuer: ISSUER,
   authorization_endpoint: `${ISSUER}/oauth2/authorize`,
   token_endpoint: `${ISSUER}/oauth2/token`,
@@ -63,6 +65,8 @@ const oidc = createServer(async (req, res) => {
     const grant = issued.get(form.get('code'));
     issued.delete(form.get('code'));
     if (
+      !req.headers.authorization?.startsWith('Basic ') ||
+      form.has('client_secret') ||
       id !== CLIENT_ID ||
       secret !== CLIENT_SECRET ||
       !grant ||
@@ -73,8 +77,6 @@ const oidc = createServer(async (req, res) => {
     }
     const id_token = await new SignJWT({
       nonce: grant.nonce,
-      name: grant.name,
-      email: `${grant.sub}@example.test`,
     })
       .setProtectedHeader({ alg: 'RS256', kid: 'test' })
       .setIssuer(ISSUER)
@@ -83,7 +85,16 @@ const oidc = createServer(async (req, res) => {
       .setIssuedAt()
       .setExpirationTime('5m')
       .sign(privateKey);
-    sendJson(res, { id_token, access_token: 'x', token_type: 'Bearer' });
+    const access_token = b64url(randomBytes(16));
+    profiles.set(`Bearer ${access_token}`, {
+      sub: grant.sub,
+      name: grant.name,
+      email: `${grant.sub}@example.test`,
+    });
+    sendJson(res, { id_token, access_token, token_type: 'Bearer' });
+  } else if (req.url === '/api/auth/oauth2/userinfo') {
+    const profile = profiles.get(req.headers.authorization);
+    sendJson(res, profile ?? { error: 'invalid_token' }, profile ? 200 : 401);
   } else {
     sendJson(res, { error: 'not_found' }, 404);
   }
@@ -269,8 +280,9 @@ try {
     assert.equal((await call('POST', '/api/houses/HOME0000/invites', { token: Bob })).status, 403);
   });
 
-  await check('invite preview is public', async () => {
-    const r = await call('GET', `/api/invites/${invite}`);
+  await check('invite preview requires sign-in', async () => {
+    assert.equal((await call('GET', `/api/invites/${invite}`)).status, 401);
+    const r = await call('GET', `/api/invites/${invite}`, { token: Bob });
     assert.equal(r.status, 200);
     assert.deepEqual(r.data, { house_name: 'Home', inviter_name: 'alice', status: 'valid' });
   });
@@ -537,13 +549,14 @@ try {
         200,
       );
     }
+    assert.equal((await call('GET', `/api/invites/${tok}`)).status, 401);
     const acc = await call('POST', `/api/invites/${tok}/accept`, { token: D });
     assert.equal(acc.status, 410);
     assert.equal(acc.data.status, 'revoked');
   });
 
   await check('unknown invite is 404', async () => {
-    assert.equal((await call('GET', '/api/invites/doesnotexist')).status, 404);
+    assert.equal((await call('GET', '/api/invites/doesnotexist', { token: D })).status, 404);
   });
 
   await check('logout ends the session', async () => {
@@ -657,7 +670,8 @@ try {
       sqliteFile(),
       'UPDATE invites SET expires_at = 1 WHERE created_at = (SELECT MAX(created_at) FROM invites)',
     ]);
-    assert.equal((await call('GET', `/api/invites/${tok}`)).data.status, 'expired');
+    assert.equal((await call('GET', `/api/invites/${tok}`, { token: D })).data.status, 'expired');
+    assert.equal((await call('GET', `/api/invites/${tok}`)).status, 401);
     const acc = await call('POST', `/api/invites/${tok}/accept`, { token: D });
     assert.equal(acc.status, 410);
     assert.equal(acc.data.status, 'expired');

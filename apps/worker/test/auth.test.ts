@@ -87,6 +87,13 @@ function fakeAuthService(opts: {
       });
     }
     if (url === `${ISSUER}/oauth2/token`) {
+      const auth = new Headers(init.headers).get('authorization');
+      if (
+        auth !== `Basic ${btoa('cid:sec')}` ||
+        (init.body instanceof URLSearchParams && init.body.has('client_secret'))
+      ) {
+        return json({ error: 'invalid_client' }, 401);
+      }
       return (
         opts.token?.() ??
         json({
@@ -176,39 +183,15 @@ describe('sign-in with the auth service', () => {
     expect(callTo('/oauth2/userinfo').headers.get('authorization')).toBe('Bearer at');
   });
 
-  test('skips userinfo when the ID token already has name and email', async () => {
-    const { calls, fetchImpl } = fakeAuthService({
-      idToken: () => sign({ nonce: 'n1', name: 'Ada', email: 'a@b.c' }),
-    });
-    const identity = await completeSignIn(
-      await authServer(fetchImpl),
-      CLIENT,
-      callback({}),
-      PENDING,
-      fetchImpl,
-    );
-    expect(identity).toEqual({ sub: 'user-123', name: 'Ada', email: 'a@b.c' });
-    expect(calls.some((c) => c.url.endsWith('/oauth2/userinfo'))).toBe(false);
-  });
-
-  test('ignores userinfo for a different subject', async () => {
-    const { fetchImpl } = fakeAuthService({
-      idToken: () => sign({ nonce: 'n1' }),
-      userinfo: () => json({ sub: 'someone-else', name: 'Eve', email: 'eve@example.com' }),
-    });
-    expect(
-      await completeSignIn(await authServer(fetchImpl), CLIENT, callback({}), PENDING, fetchImpl),
-    ).toEqual({ sub: 'user-123' });
-  });
-
-  test('still signs in when userinfo fails', async () => {
-    const { fetchImpl } = fakeAuthService({
-      idToken: () => sign({ nonce: 'n1' }),
-      userinfo: () => json({ error: 'invalid_token' }, 401),
-    });
-    expect(
-      await completeSignIn(await authServer(fetchImpl), CLIENT, callback({}), PENDING, fetchImpl),
-    ).toEqual({ sub: 'user-123' });
+  test.each([
+    ['another subject', () => json({ sub: 'someone-else' })],
+    ['a missing subject', () => json({ name: 'Unknown' })],
+    ['an upstream failure', () => json({ error: 'invalid_token' }, 401)],
+  ])('rejects UserInfo with %s', async (_reason, userinfo) => {
+    const { fetchImpl } = fakeAuthService({ idToken: () => sign({ nonce: 'n1' }), userinfo });
+    await expect(
+      completeSignIn(await authServer(fetchImpl), CLIENT, callback({}), PENDING, fetchImpl),
+    ).rejects.toThrow();
   });
 
   test('surfaces an error the auth service redirected back with', async () => {

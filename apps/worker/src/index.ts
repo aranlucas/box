@@ -328,6 +328,10 @@ api.delete('/boxes/:id', requireBoxAccess, async (c) => {
 });
 
 api.get('/photos/:id', async (c) => {
+  const user = await userFromRequest(c);
+  if (!user) {
+    return c.json({ error: 'Sign in required' }, 401);
+  }
   const photo = await env.DB.prepare(
     'SELECT p.r2_key, b.house_id FROM photos p JOIN boxes b ON b.id = p.box_id WHERE p.id = ?',
   )
@@ -335,10 +339,6 @@ api.get('/photos/:id', async (c) => {
     .first<{ r2_key: string; house_id: string }>();
   if (!photo) {
     return c.notFound();
-  }
-  const user = await userFromRequest(c);
-  if (!user) {
-    return c.json({ error: 'Sign in required' }, 401);
   }
   if (!(await canAccessHouse(user, photo.house_id))) {
     return c.json({ error: 'Not a member of this house' }, 403);

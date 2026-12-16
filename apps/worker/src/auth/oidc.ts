@@ -1,6 +1,6 @@
 import * as oauth from 'oauth4webapi';
 
-import { errorMessage, PUBLIC_ORIGIN } from '../util.ts';
+import { PUBLIC_ORIGIN } from '../util.ts';
 
 /** Empty outside local dev, where it points sign-in at a fake auth service (see vite.config.ts). */
 declare const __BX_OIDC_ISSUER__: string;
@@ -120,46 +120,20 @@ export async function completeSignIn(
   if (!claims) {
     throw new Error('The auth service returned no ID token');
   }
+  const profile = await oauth.userInfoRequest(
+    as,
+    c,
+    tokens.access_token,
+    requestOptions(fetchImpl),
+  );
+  // The library requires UserInfo to identify the same subject as the verified ID token.
+  const info = await oauth.processUserInfoResponse(as, c, claims.sub, profile);
   const identity: Identity = { sub: claims.sub };
-  if (typeof claims.email === 'string' && claims.email) {
-    identity.email = claims.email;
+  if (typeof info.email === 'string' && info.email) {
+    identity.email = info.email;
   }
-  if (typeof claims.name === 'string' && claims.name) {
-    identity.name = claims.name;
+  if (typeof info.name === 'string' && info.name) {
+    identity.name = info.name;
   }
-  if (identity.name && identity.email) {
-    return identity;
-  }
-  return withUserInfo(as, c, identity, tokens.access_token, fetchImpl);
-}
-
-/**
- * The auth service leaves name/email out of the ID token (they're served from userinfo), so ask
- * for them there. Best effort: any failure, including a response for another subject, keeps `identity`.
- */
-async function withUserInfo(
-  as: oauth.AuthorizationServer,
-  client: oauth.Client,
-  identity: Identity,
-  accessToken: string,
-  fetchImpl?: typeof fetch,
-): Promise<Identity> {
-  try {
-    const res = await oauth.userInfoRequest(as, client, accessToken, requestOptions(fetchImpl));
-    const info = await oauth.processUserInfoResponse(as, client, identity.sub, res);
-    const out = { ...identity };
-    if (!out.email && typeof info.email === 'string' && info.email) {
-      out.email = info.email;
-    }
-    if (!out.name && typeof info.name === 'string' && info.name) {
-      out.name = info.name;
-    }
-    if (!out.name || !out.email) {
-      console.warn(`userinfo missing name/email; claims: ${Object.keys(info).join(',')}`);
-    }
-    return out;
-  } catch (error) {
-    console.warn(`userinfo failed: ${errorMessage(error)}`);
-    return identity;
-  }
+  return identity;
 }

@@ -167,6 +167,8 @@ describe('GET /api/photos/:id', () => {
   });
 
   test('answers 404 for a photo that does not exist', async () => {
+    expect((await app.request('/api/photos/NOPE')).status).toBe(401);
+    vi.mocked(userFromRequest).mockResolvedValue(visitor);
     const response = await app.request('/api/photos/NOPE');
 
     expect(response.status).toBe(404);

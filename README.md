@@ -20,7 +20,7 @@ Box turns a photo of an open moving box into a searchable inventory and a printa
 ## Set up your household
 
 1. Open Box on the web or install the APK from [GitHub Releases](https://github.com/aranlucas/box/releases). Android may ask you to allow installs from your browser.
-2. Sign in. To join an existing house, open an invite link from its owner.
+2. Sign in. To join an existing house, open an invite link from its owner. Sign in before viewing the house name, inviter or invitation status.
 3. Turn on the D30 and choose **Settings → Connect printer** in the Android app or in Chrome with Web Bluetooth.
 
 One device can share the printer with the whole house, including iPhones running Box in Safari. Leave Box open on the connected device while it shares. Other members can choose **Print label via** that device.
