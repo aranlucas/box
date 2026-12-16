@@ -24,7 +24,10 @@ function requestOptions(fetchImpl?: typeof fetch) {
   };
 }
 
-const clientOf = (c: Pick<OidcClient, 'clientId'>): oauth.Client => ({ client_id: c.clientId });
+const clientOf = (c: Pick<OidcClient, 'clientId'>): oauth.Client => ({
+  client_id: c.clientId,
+  id_token_signed_response_alg: 'RS256',
+});
 
 let discovered: Promise<oauth.AuthorizationServer> | undefined;
 
@@ -46,7 +49,12 @@ async function discover(fetchImpl?: typeof fetch): Promise<oauth.AuthorizationSe
     algorithm: 'oidc',
     ...requestOptions(fetchImpl),
   });
-  return oauth.processDiscoveryResponse(issuer, res);
+  const server = await oauth.processDiscoveryResponse(issuer, res);
+  // Discovery compares normalized URLs. OIDC issuer identifiers must match verbatim.
+  if (server.issuer !== ISSUER) {
+    throw new Error('Unexpected OIDC issuer');
+  }
+  return server;
 }
 
 /** Fresh state, nonce and PKCE verifier for one sign-in attempt. */
@@ -107,6 +115,7 @@ export async function completeSignIn(
     expectedNonce: pending.nonce,
     requireIdToken: true,
   });
+  await oauth.validateApplicationLevelSignature(as, res, requestOptions(fetchImpl));
   const claims = oauth.getValidatedIdTokenClaims(tokens);
   if (!claims) {
     throw new Error('The auth service returned no ID token');

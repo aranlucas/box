@@ -1,4 +1,4 @@
-import { generateKeyPair, SignJWT } from 'jose';
+import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { AuthorizationResponseError } from 'oauth4webapi';
 import { beforeAll, describe, expect, test } from 'vitest';
 import {
@@ -49,7 +49,11 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 /** A fake auth service: discovery, token and userinfo endpoints, recording every call. */
+let signingKey: CryptoKey;
 function fakeAuthService(opts: {
+  issuer?: string;
+  alg?: string;
+  key?: CryptoKey;
   idToken: () => Promise<string>;
   userinfo?: () => Response;
   token?: () => Response;
@@ -64,13 +68,20 @@ function fakeAuthService(opts: {
     });
     if (url === `${ISSUER}/.well-known/openid-configuration`) {
       return json({
-        issuer: ISSUER,
+        issuer: opts.issuer ?? ISSUER,
         authorization_endpoint: `${ISSUER}/oauth2/authorize`,
         token_endpoint: `${ISSUER}/oauth2/token`,
         userinfo_endpoint: `${ISSUER}/oauth2/userinfo`,
         jwks_uri: `${ISSUER}/jwks`,
-        id_token_signing_alg_values_supported: ['RS256'],
+        id_token_signing_alg_values_supported: [opts.alg ?? 'RS256'],
         authorization_response_iss_parameter_supported: true,
+      });
+    }
+    if (url === `${ISSUER}/jwks`) {
+      return json({
+        keys: [
+          { ...(await exportJWK(opts.key ?? signingKey)), kid: 'k1', alg: opts.alg ?? 'RS256' },
+        ],
       });
     }
     if (url === `${ISSUER}/oauth2/token`) {
@@ -107,7 +118,8 @@ describe('sign-in with the auth service', () => {
   ) => Promise<string>;
 
   beforeAll(async () => {
-    const { privateKey } = await generateKeyPair('RS256');
+    const { privateKey, publicKey } = await generateKeyPair('RS256');
+    signingKey = publicKey;
     sign = (claims, o = {}) =>
       new SignJWT(claims)
         .setProtectedHeader({ alg: 'RS256', kid: 'k1' })
@@ -231,6 +243,54 @@ describe('sign-in with the auth service', () => {
     await expect(
       completeSignIn(await authServer(fetchImpl), CLIENT, callback({}), PENDING, fetchImpl),
     ).rejects.toThrow();
+  });
+
+  test.each([`${ISSUER}/`, 'https://auth.aranlucas.workers.dev:443/api/auth'])(
+    'rejects discovery with a non-exact issuer %s',
+    async (issuer) => {
+      expect(ISSUER).toBe('https://auth.aranlucas.workers.dev/api/auth');
+      const { fetchImpl } = fakeAuthService({ issuer, idToken: () => sign({}) });
+      await expect(authServer(fetchImpl)).rejects.toThrow();
+    },
+  );
+
+  test.each(['RS384', 'ES256'])('rejects %s even when advertised by discovery', async (alg) => {
+    const { privateKey, publicKey } = await generateKeyPair(alg);
+    const { fetchImpl } = fakeAuthService({
+      alg,
+      key: publicKey,
+      idToken: () =>
+        new SignJWT({ nonce: 'n1' })
+          .setProtectedHeader({ alg, kid: 'k1' })
+          .setIssuer(ISSUER)
+          .setAudience('cid')
+          .setSubject('user-123')
+          .setIssuedAt()
+          .setExpirationTime('5m')
+          .sign(privateKey),
+    });
+    await expect(
+      completeSignIn(await authServer(fetchImpl), CLIENT, callback({}), PENDING, fetchImpl),
+    ).rejects.toThrow();
+  });
+
+  test('rejects an RS256 signature from an untrusted key', async () => {
+    const { publicKey } = await generateKeyPair('RS256');
+    const { fetchImpl } = fakeAuthService({ key: publicKey, idToken: () => sign({ nonce: 'n1' }) });
+    await expect(
+      completeSignIn(await authServer(fetchImpl), CLIENT, callback({}), PENDING, fetchImpl),
+    ).rejects.toThrow();
+  });
+
+  test('rejects a missing ID token before userinfo', async () => {
+    const { fetchImpl, calls } = fakeAuthService({
+      idToken: () => sign({}),
+      token: () => json({ access_token: 'at', token_type: 'Bearer' }),
+    });
+    await expect(
+      completeSignIn(await authServer(fetchImpl), CLIENT, callback({}), PENDING, fetchImpl),
+    ).rejects.toThrow();
+    expect(calls.some((c) => c.url.endsWith('/userinfo'))).toBe(false);
   });
 
   test('surfaces token endpoint errors', async () => {
