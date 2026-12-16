@@ -18,6 +18,9 @@ const DB_ID = '52c32efc-6ee3-48d8-8b4e-f41ad071a511';
 const vars = readFileSync('.dev.vars', 'utf8');
 const CLIENT_ID = /AUTH_CLIENT_ID=(.*)/.exec(vars)[1].trim();
 const CLIENT_SECRET = /AUTH_CLIENT_SECRET=(.*)/.exec(vars)[1].trim();
+assert.equal(CLIENT_ID, 'test-client', 'Use test/dev.vars for the mock identity provider');
+assert.ok(CLIENT_SECRET === 'test-secret', 'Use only the test client secret');
+const subjects = /AUTH_ALLOWED_SUBS=(.*)/.exec(vars)[1].trim().split(',');
 const persist = mkdtempSync(join(tmpdir(), 'bx-api-check-'));
 
 // ---- Fake OIDC provider (stands in for auth.aranlucas.workers.dev) -------------------------
@@ -286,6 +289,7 @@ try {
     'discovery',
   ]) {
     await check(`reject ${sub} before persistence`, async () => {
+      assert.equal(subjects.includes(sub), sub !== 'denied');
       const before = counts();
       const calls = stats.userInfoCalls;
       if (sub === 'algorithm') {
@@ -298,22 +302,27 @@ try {
       discovery.issuer = ISSUER;
       discovery.id_token_signing_alg_values_supported = ['RS256'];
       assert.match(cb.headers.get('location'), /^\/\?auth_error=/);
+      assert.equal(cookieFrom(cb, '__Secure-better-auth.session_token'), null);
       assert.equal(counts(), before);
       if (!['mismatch', 'collision'].includes(sub)) {
         assert.equal(stats.userInfoCalls, calls);
       }
     });
   }
-  await check('reduced scopes also block native exchange before UserInfo', async () => {
-    const calls = stats.userInfoCalls;
-    const response = await oidcFlow({
-      sub: 'reduced',
-      name: 'Limited',
-      nativeChallenge: s256(b64url(randomBytes(32))),
-    });
-    assert.equal(response.headers.get('location'), 'boxes://auth?error=sign_in_failed');
-    assert.equal(cookieFrom(response, '__Secure-better-auth.session_token'), null);
-    assert.equal(stats.userInfoCalls, calls);
+  await check('missing or reduced scopes block native exchange before UserInfo', async () => {
+    const before = counts();
+    for (const sub of ['no-scope', 'reduced']) {
+      const calls = stats.userInfoCalls;
+      const response = await oidcFlow({
+        sub,
+        name: 'Limited',
+        nativeChallenge: s256(b64url(randomBytes(32))),
+      });
+      assert.equal(response.headers.get('location'), 'boxes://auth?error=sign_in_failed');
+      assert.equal(cookieFrom(response, '__Secure-better-auth.session_token'), null);
+      assert.equal(stats.userInfoCalls, calls);
+      assert.equal(counts(), before);
+    }
   });
   const fallback = await login('fallback');
   assert.equal(
@@ -675,6 +684,17 @@ try {
       const response = await oidcFlow({ sub: 'alice', name: 'Alice', returnTo });
       assert.equal(response.headers.get('location'), returnTo === path ? path : '/');
     }
+  });
+
+  await check('no alternate sign-in or linking endpoints', async () => {
+    for (const path of [
+      '/api/auth/sign-in/email',
+      '/api/auth/sign-in/social',
+      '/api/auth/link-social',
+    ]) {
+      assert.equal((await call('POST', path, { json: {} })).status, 404);
+    }
+    assert.equal((await call('GET', '/auth/dev-login')).status, 404);
   });
 
   await check('web sign-in: callback verifies the ID token and sets a session cookie', async () => {
