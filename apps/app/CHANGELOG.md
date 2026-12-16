@@ -1,5 +1,27 @@
 # Changelog
 
+## [2.0.0](https://github.com/aranlucas/box/compare/v1.8.0...v2.0.0) (2026-12-16)
+
+
+### ⚠ BREAKING CHANGES
+
+* **android:** Release APKs are now signed with Box's production key ([#44](https://github.com/aranlucas/box/issues/44)), and Android won't update an app signed with a different key. Uninstall Box 1.8.0 or earlier before installing this release. Your boxes stay on the server; sign in again and choose your printer, label style and house.
+
+### Features
+
+* **auth:** use Better Auth for shared sign-in and D1 sessions ([#40](https://github.com/aranlucas/box/issues/40)) ([d79418b](https://github.com/aranlucas/box/commit/d79418be9d72653cfc36634d216a34f07b5cab73))
+
+
+### Bug Fixes
+
+* **auth:** restore fresh-checkout CI and make Android logout retryable ([#41](https://github.com/aranlucas/box/issues/41)) ([956e030](https://github.com/aranlucas/box/commit/956e03034f58d499fce3dfd10265606109483fbe))
+* **auth:** restrict labels and photos to house members and verify shared ID tokens ([#38](https://github.com/aranlucas/box/issues/38)) ([d76519f](https://github.com/aranlucas/box/commit/d76519fe0b73a6bb85004ed028d11d0efa73b91b))
+
+
+### Documentation
+
+* **android:** describe how release APKs are built and signed ([#45](https://github.com/aranlucas/box/issues/45)) ([af35872](https://github.com/aranlucas/box/commit/af35872d87fb0fd8c604225f335175c18af46a18))
+
 ## [1.8.0](https://github.com/aranlucas/box/compare/v1.7.0...v1.8.0) (2026-12-16)
 
 
