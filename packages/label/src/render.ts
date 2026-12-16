@@ -1,16 +1,25 @@
 import qrcode from 'qrcode-generator';
-import { createBitmap, drawText, fillRect, textHeight, textWidth, type Bitmap } from './bitmap';
+import {
+  createBitmap,
+  drawText,
+  fillRect,
+  LABEL_H,
+  LABEL_W,
+  textHeight,
+  textWidth,
+  type Bitmap,
+} from './bitmap';
 import { normalizeText } from './font';
+import { renderSpiceLabel, type SpiceLabel } from './spice';
 
-/** 40 x 12 mm label at 8 dots/mm, landscape (as read). */
-export const LABEL_W = 320;
-export const LABEL_H = 96;
+export { LABEL_H, LABEL_W };
 
-export type LabelInput = {
-  number: number;
-  title: string;
-  url: string;
-};
+/** A box's label: its number, title and a QR code that opens the box. */
+export type BoxLabel = { kind: 'box'; number: number; title: string; url: string };
+/** A bag packed inside a box: "#14A" (box 14, bag A), its name, and a QR code that opens the bag. */
+export type BagLabel = { kind: 'bag'; number: number; bag: string; title: string; url: string };
+/** Everything the printer can print: box and bag labels with a QR code, and spice-jar labels. */
+export type LabelInput = BoxLabel | BagLabel | SpiceLabel;
 
 const QR_AREA = LABEL_H; // square region on the left
 const QR_QUIET_MODULES = 4;
@@ -125,13 +134,25 @@ export function drawQr(b: Bitmap, url: string): void {
   }
 }
 
+/** The big code on the label: "#14" for a box, "#14A" for bag A in box 14. */
+export const labelCode = (input: BoxLabel | BagLabel) =>
+  input.kind === 'bag' ? `#${input.number}${input.bag}` : `#${input.number}`;
+
+/** How people refer to the label's container: "box #14", "bag #14A". */
+export const labelName = (input: LabelInput) =>
+  input.kind === 'spice' ? `“${input.name}”` : `${input.kind} ${labelCode(input)}`;
+
 export function renderLabel(input: LabelInput): Bitmap {
+  return input.kind === 'spice' ? renderSpiceLabel(input) : renderCodeLabel(input);
+}
+
+function renderCodeLabel(input: BoxLabel | BagLabel): Bitmap {
   const b = createBitmap(LABEL_W, LABEL_H);
   if (input.url) {
     drawQr(b, input.url);
   }
 
-  const num = `#${input.number}`;
+  const num = labelCode(input);
   let numScale = NUMBER_SCALE;
   while (numScale > 2 && textWidth(num.length, numScale) > TEXT_MAX_W) {
     numScale--;

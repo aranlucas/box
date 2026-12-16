@@ -1,6 +1,6 @@
 // The JSON the Worker sends and the app reads. Types only: both sides import from here, so a
 // change to a response shape fails the typecheck on whichever side was not updated.
-import type { LabelInput } from '@box/label';
+import type { LabelInput, LetterCase, SpiceFontId } from '@box/label';
 
 export type BoxStatus = 'packed' | 'unpacked';
 export type Item = { id: string; name: string; quantity: number | null; source: 'ai' | 'manual' };
@@ -18,11 +18,16 @@ export type BoxRow = {
   created_at: number;
   updated_at: number;
 };
-export type Box = BoxRow & { items: Item[]; photos: Photo[]; can_edit: boolean };
+/** A bag packed inside a box. `code` is one letter, unique within the box: bag "A" of box 14 prints as "#14A". */
+export type Bag = { id: string; code: string; name: string; items: Item[] };
+/** `items` are the ones loose in the box; each bag lists its own. */
+export type Box = BoxRow & { items: Item[]; bags: Bag[]; photos: Photo[]; can_edit: boolean };
 export type BoxSummary = BoxRow & { item_count: number; preview: string | null };
 export type BoxPatch = Partial<Pick<BoxRow, 'title' | 'room' | 'notes' | 'status'>>;
 /** What an editor sends for one row of the item list; the server assigns ids. */
 export type ItemInput = Pick<Item, 'name' | 'quantity' | 'source'>;
+/** What an editor sends for one bag. The code is kept from the server, or the next free letter for a new bag. */
+export type BagInput = { code: string; name: string; items: ItemInput[] };
 
 export type Role = 'owner' | 'member';
 export type House = { id: string; name: string; role: Role };
@@ -32,6 +37,9 @@ export type Member = { user_id: string; name: string | null; email: string | nul
 export type PendingInvite = { id: string; created_at: number; expires_at: number };
 export type InviteStatus = 'valid' | 'used' | 'expired' | 'revoked';
 export type InviteInfo = { house_name: string; inviter_name: string | null; status: InviteStatus };
+
+/** The typeface and letter case of a spice label in a photo, and the spice's name as it reads (or ""). */
+export type SpiceMatch = { font: SpiceFontId; letterCase: LetterCase; name: string };
 
 /** A device in the house that has a printer connected right now (a row of the connection status table). */
 export type HouseholdPrinter = {

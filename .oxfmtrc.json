@@ -2,5 +2,5 @@
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
   "singleQuote": true,
   "sortPackageJson": false,
-  "ignorePatterns": ["apps/app/app.json", "apps/app/CHANGELOG.md"]
+  "ignorePatterns": ["apps/app/app.json", "apps/app/CHANGELOG.md", "packages/label/src/fonts/**"]
 }

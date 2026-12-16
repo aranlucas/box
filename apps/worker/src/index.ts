@@ -1,4 +1,4 @@
-import type { Box, BoxRow, BoxStatus, Item, Photo } from '@box/api';
+import type { Box, BoxRow, BoxStatus, Photo } from '@box/api';
 import { env } from 'cloudflare:workers';
 import { Hono, type Context } from 'hono';
 import { createMiddleware } from 'hono/factory';
@@ -6,10 +6,22 @@ import { HTTPException } from 'hono/http-exception';
 import { z } from 'zod';
 import { extractContents, TITLE_MAX, type Extraction } from './ai.ts';
 import { authRoutes } from './auth/routes.ts';
+import {
+  BAG_CODE,
+  contentsInput,
+  groupContents,
+  itemInserts as itemStatements,
+  replaceContents,
+  selectBags,
+  selectItems,
+  type BagRow,
+  type ItemRow,
+} from './contents.ts';
 import { userFromRequest } from './auth/session.ts';
 import { canAccessHouse, enterHouse, houseRoutes, requireHouse, type HouseEnv } from './houses.ts';
 import { printingRoutes } from './printing.ts';
 import { searchBoxes } from './search.ts';
+import { matchSpiceFont } from './spice.ts';
 import { body } from './util.ts';
 import { serveWebFallback } from './web.ts';
 
@@ -29,6 +41,10 @@ const app = new Hono();
 
 // QR codes encode the URL uppercased (denser QR). Normalise /B/XXXX → /b/XXXX for the SPA router.
 app.get('/B/:id', (c) => c.redirect(`/b/${pid(c)}`, 301));
+app.get('/B/:id/:bag', (c) => {
+  const bag = c.req.param('bag').toUpperCase();
+  return BAG_CODE.test(bag) ? c.redirect(`/b/${pid(c)}/${bag}`, 301) : c.notFound();
+});
 
 const api = new Hono<HouseEnv>();
 
@@ -44,18 +60,15 @@ const requireBoxAccess = createMiddleware<HouseEnv>(async (c, next) => {
 });
 
 async function loadBox(id: string): Promise<Omit<Box, 'can_edit'> | null> {
-  const [box, items, photos] = await Promise.all([
+  const [box, items, bags, photos] = await Promise.all([
     env.DB.prepare('SELECT * FROM boxes WHERE id = ?').bind(id).first<BoxRow>(),
-    env.DB.prepare(
-      'SELECT id, name, quantity, source FROM items WHERE box_id = ? ORDER BY position',
-    )
-      .bind(id)
-      .all<Item>(),
+    env.DB.prepare(selectItems).bind(id).all<ItemRow>(),
+    env.DB.prepare(selectBags).bind(id).all<BagRow>(),
     env.DB.prepare('SELECT id, created_at FROM photos WHERE box_id = ? ORDER BY created_at')
       .bind(id)
       .all<Photo>(),
   ]);
-  return box && { ...box, items: items.results, photos: photos.results };
+  return box && { ...box, ...groupContents(items.results, bags.results), photos: photos.results };
 }
 
 /** The box as returned to a caller that already passed requireHouse/requireBoxAccess, so may edit it. */
@@ -137,22 +150,16 @@ async function storeAndExtract(
   return extraction;
 }
 
-const insertItem =
-  'INSERT INTO items (id, box_id, name, quantity, source, position) VALUES (?, ?, ?, ?, ?, ?)';
 const insertPhoto = 'INSERT INTO photos (id, box_id, r2_key, created_at) VALUES (?, ?, ?, ?)';
 
-type NewItem = { name: string; quantity: number | null; source?: Item['source'] };
-const itemInserts = (boxId: string, items: NewItem[], startPos: number) =>
-  items.map((it, i) =>
-    env.DB.prepare(insertItem).bind(
-      newRowId(),
-      boxId,
-      it.name,
-      it.quantity,
-      it.source ?? 'ai',
-      startPos + i,
-    ),
-  );
+const prepare = (statements: { sql: string; params: (string | number | null)[] }[]) =>
+  statements.map(({ sql, params }) => env.DB.prepare(sql).bind(...params));
+/** New items appended loose in the box. */
+const itemInserts = (
+  boxId: string,
+  items: Parameters<typeof itemStatements>[2],
+  startPos: number,
+) => prepare(itemStatements(newRowId, boxId, items, startPos));
 
 // Create a box from a photo.
 api.post('/boxes', requireHouse, async (c) => {
@@ -181,9 +188,10 @@ api.post('/boxes/:id/photos', requireBoxAccess, async (c) => {
   const id = pid(c);
   const [photo, { results: existing }] = await Promise.all([
     readPhoto(c),
-    env.DB.prepare('SELECT name FROM items WHERE box_id = ? ORDER BY position')
+    // Every item, bagged or not, so the AI doesn't list them again; new ones are appended loose.
+    env.DB.prepare('SELECT name, bag_id FROM items WHERE box_id = ? ORDER BY position')
       .bind(id)
-      .all<{ name: string }>(),
+      .all<{ name: string; bag_id: string | null }>(),
   ]);
   const photoId = newRowId();
   const r2Key = `photos/${id}/${photoId}`;
@@ -196,9 +204,33 @@ api.post('/boxes/:id/photos', requireBoxAccess, async (c) => {
   await env.DB.batch([
     env.DB.prepare(insertPhoto).bind(photoId, id, r2Key, now),
     env.DB.prepare('UPDATE boxes SET updated_at = ? WHERE id = ?').bind(now, id),
-    ...itemInserts(id, extraction?.items ?? [], existing.length),
+    ...itemInserts(
+      id,
+      extraction?.items ?? [],
+      existing.filter((item) => item.bag_id === null).length,
+    ),
   ]);
   return c.json({ box: await editableBox(id), aiFailed: !extraction });
+});
+
+// Match a photographed spice label to a typeface, for printing more labels in the same style.
+// The photo is not kept. House members only: it spends the AI budget.
+api.post('/spice-labels/match', requireHouse, async (c) => {
+  const photo = await readPhoto(c);
+  try {
+    const match = await matchSpiceFont({
+      apiKey: env.OPENAI_API_KEY,
+      model: env.OPENAI_MODEL,
+      image: photo.bytes,
+      mediaType: photo.type,
+    });
+    return c.json({ match });
+  } catch (error) {
+    console.error('Spice font match failed', error);
+    throw new HTTPException(502, {
+      message: 'Couldn’t read that label. Try a closer photo, or pick a font yourself.',
+    });
+  }
 });
 
 // List / search.
@@ -248,22 +280,10 @@ api.patch('/boxes/:id', requireBoxAccess, async (c) => {
   return c.json({ box: await editableBox(id) });
 });
 
-const itemList = z.object({
-  items: z.array(
-    z.object({
-      name: z.string().trim(),
-      quantity: z.int().nullable().default(null),
-      source: z.enum(['ai', 'manual']).default('manual'),
-    }),
-  ),
-  /** The box version the editor started from. */
-  if_updated_at: z.number().optional(),
-});
-
-// Replace the item list.
+// Replace the box's contents: its loose items and, when sent, its bags with their items.
 api.put('/boxes/:id/items', requireBoxAccess, async (c) => {
   const id = pid(c);
-  const { items, if_updated_at: expected } = await body(c, itemList);
+  const { if_updated_at: expected, ...contents } = await body(c, contentsInput);
   // Optimistic concurrency: bumping the version is also the check that nobody else changed the box,
   // so two editors saving at once cannot both win.
   const claimed = await env.DB.prepare(
@@ -277,14 +297,7 @@ api.put('/boxes/:id/items', requireBoxAccess, async (c) => {
       409,
     );
   }
-  await env.DB.batch([
-    env.DB.prepare('DELETE FROM items WHERE box_id = ?').bind(id),
-    ...itemInserts(
-      id,
-      items.filter((item) => item.name),
-      0,
-    ),
-  ]);
+  await env.DB.batch(prepare(replaceContents(newRowId, id, contents)));
   return c.json({ box: await editableBox(id) });
 });
 
@@ -298,6 +311,7 @@ api.delete('/boxes/:id', requireBoxAccess, async (c) => {
   }
   await env.DB.batch([
     env.DB.prepare('DELETE FROM items WHERE box_id = ?').bind(id),
+    env.DB.prepare('DELETE FROM bags WHERE box_id = ?').bind(id),
     env.DB.prepare('DELETE FROM photos WHERE box_id = ?').bind(id),
     env.DB.prepare('DELETE FROM boxes WHERE id = ?').bind(id),
   ]);

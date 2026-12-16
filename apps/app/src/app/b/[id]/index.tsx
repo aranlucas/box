@@ -1,11 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
-import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import { Text, View } from 'react-native';
 
-import { isApiError, type Box } from '@/lib/api';
+import type { Box } from '@/lib/api';
 import { queries } from '@/lib/queries';
 import { BoxEditor, type Fresh } from '@/ui/box-editor';
-import { Banner, BoxKicker, Button, Card, LoadingScreen, Screen } from '@/ui/components';
+import { BagContents } from '@/ui/bag-contents';
+import { BoxMissing } from '@/ui/box-missing';
+import { BoxKicker, Card, LoadingScreen, Screen } from '@/ui/components';
 import { styles } from '@/ui/styles';
 import { Photos } from '@/ui/photos';
 
@@ -23,23 +25,6 @@ export default function BoxScreen() {
       {/* The server decides who may edit: members of the box's house. Everyone else just reads the list. */}
       {box.can_edit ? <BoxEditor box={box} fresh={fresh} /> : <BoxContents box={box} />}
     </>
-  );
-}
-
-function BoxMissing({ error }: { error: Error }) {
-  return (
-    <Screen>
-      <Banner tone="error">
-        {isApiError(error, 404) ? 'This box does not exist (or was deleted).' : error.message}
-      </Banner>
-      <Button
-        label="Go to your boxes"
-        variant="secondary"
-        onPress={() => {
-          router.replace('/');
-        }}
-      />
-    </Screen>
   );
 }
 
@@ -63,6 +48,9 @@ function BoxContents({ box }: { box: Box }) {
         ))}
         {box.notes ? <Text style={styles.muted}>{box.notes}</Text> : null}
       </Card>
+      {box.bags.map((bag) => (
+        <BagContents key={bag.id} box={box} bag={bag} />
+      ))}
       <Photos photos={box.photos} />
     </Screen>
   );

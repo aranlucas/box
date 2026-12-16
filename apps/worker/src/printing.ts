@@ -8,6 +8,7 @@
 // Every route runs behind requireHouse (x-house-id), and every query is scoped to that house.
 import type { HouseholdPrinter, PrintJob, PrintJobStatus, QueuedJob } from '@box/api';
 import type { LabelInput } from '@box/label';
+import { LETTER_CASES, SPICE_FONT_IDS } from '@box/label/spiceFonts';
 import { env } from 'cloudflare:workers';
 import { Hono } from 'hono';
 import { z } from 'zod';
@@ -26,9 +27,29 @@ const DAY_MS = 86_400_000;
 
 const deviceId = z.string('Missing deviceId').trim().min(1, 'Missing deviceId').max(64);
 const name = z.string().trim().min(1).max(80);
-const label = z.object(
-  { number: z.int(), title: z.string().max(200), url: z.string().trim().min(1).max(300) },
-  'Missing label',
+const onBox = {
+  number: z.int(),
+  title: z.string().max(200),
+  url: z.string().trim().min(1).max(300),
+};
+export const label = z.preprocess(
+  // Builds from before bags send a box label without `kind`, and jobs queued by them carry none.
+  (value) =>
+    value && typeof value === 'object' && !('kind' in value) ? { ...value, kind: 'box' } : value,
+  z.discriminatedUnion(
+    'kind',
+    [
+      z.object({ kind: z.literal('box'), ...onBox }),
+      z.object({ kind: z.literal('bag'), bag: z.string().regex(/^[A-Z]$/), ...onBox }),
+      z.object({
+        kind: z.literal('spice'),
+        name: z.string().max(80),
+        font: z.enum(SPICE_FONT_IDS),
+        letterCase: z.enum(LETTER_CASES),
+      }),
+    ],
+    'Missing label',
+  ),
 ) satisfies z.ZodType<LabelInput>;
 
 const heartbeat = z.object({

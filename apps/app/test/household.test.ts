@@ -56,7 +56,7 @@ afterEach(() => {
   queryClient.clear();
 });
 
-const label = { number: 2, title: 'Books', url: 'https://example.invalid/2' };
+const label = { kind: 'box' as const, number: 2, title: 'Books', url: 'https://example.invalid/2' };
 const job = { id: 'second', via: 'Host', error: null, claimed: true };
 
 test('resumes checking the same label after losing a print status response', async () => {
@@ -90,7 +90,7 @@ test('identifies the unconfirmed label after a printer disconnect without replay
     .mockResolvedValueOnce({ ...job, status: 'printing' })
     .mockResolvedValueOnce({ ...job, via: null, status: 'failed', error: 'Printer disconnected' });
   const confirmed = printAnywhere(
-    { number: 1, title: 'Toys', url: 'https://example.invalid/1' },
+    { kind: 'box', number: 1, title: 'Toys', url: 'https://example.invalid/1' },
     'H1',
   );
   await vi.advanceTimersByTimeAsync(1000);

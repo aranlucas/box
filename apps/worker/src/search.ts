@@ -7,15 +7,19 @@ const DIMENSIONS = 256;
 const MIN_SIMILARITY = 0.4;
 const MAX_SEMANTIC_RESULTS = 12;
 
-const summaries = `SELECT b.*,
+export const summaries = `SELECT b.*,
   (SELECT COUNT(*) FROM items i WHERE i.box_id = b.id) AS item_count,
-  (SELECT group_concat(name, ', ') FROM (SELECT name FROM items i WHERE i.box_id = b.id ORDER BY position LIMIT 6)) AS preview`;
+  (SELECT group_concat(name, ', ') FROM (SELECT name FROM items i WHERE i.box_id = b.id ORDER BY i.bag_id IS NOT NULL, position LIMIT 6)) AS preview`;
 const numberMatch = 'CAST(b.number AS TEXT) = ?2';
-const keywordMatch = `(${numberMatch} OR instr(lower(b.title), lower(?1)) > 0
+export const keywordMatch = `(${numberMatch} OR instr(lower(b.title), lower(?1)) > 0
   OR instr(lower(b.room), lower(?1)) > 0 OR instr(lower(b.notes), lower(?1)) > 0
-  OR EXISTS (SELECT 1 FROM items i WHERE i.box_id = b.id AND instr(lower(i.name), lower(?1)) > 0))`;
+  OR EXISTS (SELECT 1 FROM items i WHERE i.box_id = b.id AND instr(lower(i.name), lower(?1)) > 0)
+  OR EXISTS (SELECT 1 FROM bags g WHERE g.box_id = b.id AND instr(lower(g.name), lower(?1)) > 0))`;
+// Bag names count as contents too ("bed frame screws"). Boxes without bags keep their cached vectors.
 export const searchItems = `(SELECT substr(group_concat(name, ', '), 1, 1500) FROM
-  (SELECT name FROM items i WHERE i.box_id = b.id ORDER BY position))`;
+  (SELECT name FROM (SELECT name, 0 AS g, position FROM items i WHERE i.box_id = b.id
+    UNION ALL SELECT name, 1 AS g, position FROM bags g WHERE g.box_id = b.id AND name <> '')
+   ORDER BY g, position))`;
 export const upsertEmbedding = `INSERT INTO box_search_embeddings (box_id, cache_key, embedding)
   SELECT id, ?, ? FROM boxes WHERE id = ?
   ON CONFLICT(box_id) DO UPDATE SET cache_key = excluded.cache_key, embedding = excluded.embedding`;
