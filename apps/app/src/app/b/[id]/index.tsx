@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { Text, View } from 'react-native';
 
-import type { Box } from '@/lib/api';
+import type { PublicBox } from '@/lib/api';
 import { queries } from '@/lib/queries';
 import { BoxEditor, type Fresh } from '@/ui/box-editor';
 import { BagContents } from '@/ui/bag-contents';
@@ -28,8 +28,8 @@ export default function BoxScreen() {
   );
 }
 
-/** What someone sees after scanning a label: the contents, read-only. */
-function BoxContents({ box }: { box: Box }) {
+/** What someone sees after scanning a label: the contents, read-only. The server leaves out the notes. */
+function BoxContents({ box }: { box: PublicBox }) {
   return (
     <Screen>
       <View style={styles.heading}>
@@ -46,7 +46,6 @@ function BoxContents({ box }: { box: Box }) {
             {item.quantity ? `  ×${item.quantity}` : ''}
           </Text>
         ))}
-        {box.notes ? <Text style={styles.muted}>{box.notes}</Text> : null}
       </Card>
       {box.bags.map((bag) => (
         <BagContents key={bag.id} box={box} bag={bag} />

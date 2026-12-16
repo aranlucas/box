@@ -1,4 +1,4 @@
-import type { Box, BoxRow, BoxStatus, Photo } from '@box/api';
+import type { Box, BoxRow, BoxStatus, BoxView, Photo, PublicBox } from '@box/api';
 import { env } from 'cloudflare:workers';
 import { Hono, type Context } from 'hono';
 import { createMiddleware } from 'hono/factory';
@@ -22,7 +22,7 @@ import { canAccessHouse, enterHouse, houseRoutes, requireHouse, type HouseEnv } 
 import { printingRoutes } from './printing.ts';
 import { searchBoxes } from './search.ts';
 import { matchSpiceFont } from './spice.ts';
-import { body } from './util.ts';
+import { allow, body } from './util.ts';
 import { serveWebFallback } from './web.ts';
 
 // Crockford base32 (no I, L, O, U): uppercase-only so it survives QR alphanumeric mode.
@@ -59,7 +59,9 @@ const requireBoxAccess = createMiddleware<HouseEnv>(async (c, next) => {
   return (await enterHouse(c, houseId)) ?? next();
 });
 
-async function loadBox(id: string): Promise<Omit<Box, 'can_edit'> | null> {
+type StoredBox = Omit<Box, 'can_edit'>;
+
+async function loadBox(id: string): Promise<StoredBox | null> {
   const [box, items, bags, photos] = await Promise.all([
     env.DB.prepare('SELECT * FROM boxes WHERE id = ?').bind(id).first<BoxRow>(),
     env.DB.prepare(selectItems).bind(id).all<ItemRow>(),
@@ -70,6 +72,19 @@ async function loadBox(id: string): Promise<Omit<Box, 'can_edit'> | null> {
   ]);
   return box && { ...box, ...groupContents(items.results, bags.results), photos: photos.results };
 }
+
+/** What a caller outside the box's house may see. Fields are picked, so new columns stay private. */
+const publicView = (box: StoredBox): PublicBox => ({
+  id: box.id,
+  number: box.number,
+  title: box.title,
+  room: box.room,
+  status: box.status,
+  items: box.items,
+  bags: box.bags,
+  photos: box.photos,
+  can_edit: false,
+});
 
 /** The box as returned to a caller that already passed requireHouse/requireBoxAccess, so may edit it. */
 async function editableBox(id: string): Promise<Box> {
@@ -244,15 +259,21 @@ api.get('/boxes', requireHouse, async (c) => {
   return c.json({ boxes });
 });
 
-// Public: anyone with the (unguessable) link can view a box.
+// Public: anyone with the (unguessable) link can view what is in a box. Members of its house get
+// the whole box; everyone else gets the public view, under a per-IP limit so ids can't be guessed.
 api.get('/boxes/:id', async (c) => {
   const [box, user] = await Promise.all([loadBox(pid(c)), userFromRequest(c)]);
+  if (box && (await canAccessHouse(user, box.house_id))) {
+    return c.json<{ box: BoxView }>({ box: { ...box, can_edit: true } });
+  }
+  // Checked for misses too, and before answering, so a limited caller can't tell which ids exist.
+  if (!(await allow(env.BOX_LIMIT, 'box', c))) {
+    return c.json({ error: 'Too many boxes opened. Try again in a minute.' }, 429);
+  }
   if (!box) {
     return c.json({ error: 'Not found' }, 404);
   }
-  return c.json<{ box: Box }>({
-    box: { ...box, can_edit: await canAccessHouse(user, box.house_id) },
-  });
+  return c.json<{ box: BoxView }>({ box: publicView(box) });
 });
 
 const blankAsNull = (text: string | null) => text?.trim() || null;
@@ -336,7 +357,9 @@ api.get('/photos/:id', async (c) => {
       'content-security-policy':
         "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
       'content-disposition': 'inline',
-      'cache-control': 'public, max-age=31536000, immutable',
+      // A photo never changes, so the viewer's browser may keep it. Shared caches may not: a copy there
+      // would outlive the box being deleted.
+      'cache-control': 'private, max-age=31536000, immutable',
     },
   });
 });

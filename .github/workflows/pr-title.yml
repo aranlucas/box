@@ -1,9 +1,11 @@
 # Release Please reads Conventional Commits. PRs are squash-merged with their title as the commit,
 # so the title is what has to follow the convention (feat: …, fix(app): …).
+# `pull_request`, not `pull_request_target`: GitHub blocks the latter by default in public repos, and
+# reading the title needs no more than the read-only token that PRs from forks get.
 name: PR title
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, reopened, synchronize]
 
 permissions:
