@@ -26,7 +26,6 @@ let lastJobAt = 0;
 
 export const usePrinter = store.useState;
 export const getPrinterState = store.get;
-export const subscribePrinter = store.subscribe;
 
 async function ensurePermissions() {
   if (Platform.OS !== 'android') {

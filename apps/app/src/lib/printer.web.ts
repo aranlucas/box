@@ -17,7 +17,6 @@ let conn: D30Connection | undefined;
 
 export const usePrinter = store.useState;
 export const getPrinterState = store.get;
-export const subscribePrinter = store.subscribe;
 
 function connected(connection: D30Connection) {
   conn = connection;
