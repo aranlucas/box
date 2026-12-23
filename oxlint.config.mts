@@ -151,7 +151,12 @@ export default defineConfig({
       env: { node: true },
     },
     {
-      files: ['**/test/**/*.{js,ts,mjs,tsx}', '**/vitest.config.ts', '**/vite.config.ts'],
+      files: [
+        '**/test/**/*.{js,ts,mjs,tsx}',
+        '**/vitest.config.ts',
+        '**/vite.config.ts',
+        '**/playwright.config.mjs',
+      ],
       env: { node: true },
     },
     {
@@ -177,12 +182,12 @@ export default defineConfig({
       },
     },
     {
-      files: ['apps/worker/test/api-check.mjs'],
+      files: ['apps/worker/test/*.mjs'],
       rules: {
-        // This JS integration test inspects untyped HTTP response bodies and polls in order.
+        // These JS integration tests inspect untyped HTTP response bodies and poll in order.
         'no-await-in-loop': 'off',
         'no-console': 'off',
-        // Its fake auth server is an async request handler.
+        // Their fake auth server is an async request handler.
         'typescript/no-misused-promises': 'off',
         'typescript/strict-void-return': 'off',
         'typescript/no-unsafe-argument': 'off',

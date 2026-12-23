@@ -1,164 +1,21 @@
 #!/usr/bin/env node
 // Integration check for houses, invites, house-scoped box access and shared printing.
-// Starts `cf dev` against a throwaway local D1/R2, runs the scenario, then stops it.
+// Runs the scenario against local-server.mjs, then stops it.
 // Usage: node test/api-check.mjs        (from apps/worker; BX_VERBOSE=1 to see the Worker's logs)
-import { spawn, execFileSync } from 'node:child_process';
-import { createHash, randomBytes } from 'node:crypto';
-import { copyFileSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs';
-import { once } from 'node:events';
-import { createServer } from 'node:http';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { setTimeout as sleep } from 'node:timers/promises';
+import { randomBytes } from 'node:crypto';
 import assert from 'node:assert/strict';
-
-const PORT = 8799;
-const B = `http://127.0.0.1:${PORT}`;
-const DB_ID = '52c32efc-6ee3-48d8-8b4e-f41ad071a511';
-const vars = readFileSync('test/dev.vars', 'utf8');
-const CLIENT_ID = /AUTH_CLIENT_ID=(.*)/.exec(vars)[1].trim();
-const CLIENT_SECRET = /AUTH_CLIENT_SECRET=(.*)/.exec(vars)[1].trim();
-const persist = mkdtempSync(join(tmpdir(), 'bx-api-check-'));
-// vite.config.ts makes this directory the Worker's envDir, so the test values are the only ones
-// loaded: a developer's own apps/worker/.dev.vars is neither read nor written.
-copyFileSync('test/dev.vars', join(persist, '.dev.vars'));
-
-// ---- Fake OIDC provider (stands in for auth.aranlucas.workers.dev) -------------------------
-const { SignJWT, exportJWK, generateKeyPair } = await import('jose');
-const OIDC_PORT = 8798;
-const ISSUER = `http://127.0.0.1:${OIDC_PORT}/api/auth`;
-const { publicKey, privateKey } = await generateKeyPair('RS256');
-const jwk = { ...(await exportJWK(publicKey)), kid: 'test', alg: 'RS256', use: 'sig' };
-const b64url = (buf) => buf.toString('base64url');
-const s256 = (v) => b64url(createHash('sha256').update(v).digest());
-const issued = new Map(); // code -> { nonce, challenge, sub, name }
-const profiles = new Map();
-const stats = { userInfoCalls: 0 };
-const wrongKey = (await generateKeyPair('RS256')).privateKey;
-const alternate = await generateKeyPair('RS384');
-const discovery = {
-  userinfo_endpoint: `${ISSUER}/oauth2/userinfo`,
-  issuer: ISSUER,
-  authorization_endpoint: `${ISSUER}/oauth2/authorize`,
-  token_endpoint: `${ISSUER}/oauth2/token`,
-  jwks_uri: `${ISSUER}/jwks`,
-  id_token_signing_alg_values_supported: ['RS256'],
-};
-const sendJson = (res, body, status = 200) => {
-  res.statusCode = status;
-  res.setHeader('content-type', 'application/json');
-  res.end(JSON.stringify(body));
-};
-const oidc = createServer(async (req, res) => {
-  if (req.url === '/api/auth/.well-known/openid-configuration') {
-    sendJson(res, discovery);
-  } else if (req.url === '/api/auth/jwks') {
-    sendJson(res, {
-      keys:
-        discovery.id_token_signing_alg_values_supported[0] === 'RS384'
-          ? [{ ...(await exportJWK(alternate.publicKey)), kid: 'test', alg: 'RS384' }]
-          : [jwk],
-    });
-  } else if (req.url === '/api/auth/oauth2/token' && req.method === 'POST') {
-    let body = '';
-    for await (const chunk of req) {
-      body += chunk;
-    }
-    const form = new URLSearchParams(body);
-    // HTTP Basic client auth form-encodes the id and secret before base64 (RFC 6749 §2.3.1).
-    const [id, secret] = Buffer.from(
-      (req.headers.authorization ?? '').replace('Basic ', ''),
-      'base64',
-    )
-      .toString()
-      .split(':')
-      .map((part) => decodeURIComponent(part.replaceAll('+', ' ')));
-    const grant = issued.get(form.get('code'));
-    issued.delete(form.get('code'));
-    if (
-      !req.headers.authorization?.startsWith('Basic ') ||
-      form.has('client_secret') ||
-      id !== CLIENT_ID ||
-      secret !== CLIENT_SECRET ||
-      !grant ||
-      s256(form.get('code_verifier')) !== grant.challenge
-    ) {
-      sendJson(res, { error: 'invalid_grant' }, 400);
-      return;
-    }
-    const signingKey = grant.sub === 'algorithm' ? alternate.privateKey : privateKey;
-    const scope = grant.sub === 'reduced' ? 'openid email' : 'openid profile email';
-    const id_token = await new SignJWT({
-      nonce: grant.sub === 'nonce' ? 'wrong' : grant.nonce,
-    })
-      .setProtectedHeader({ alg: grant.sub === 'algorithm' ? 'RS384' : 'RS256', kid: 'test' })
-      .setIssuer(grant.sub === 'issuer' ? `${ISSUER}/` : ISSUER)
-      .setAudience(grant.sub === 'audience' ? 'other' : CLIENT_ID)
-      .setSubject(grant.sub)
-      .setIssuedAt()
-      .setExpirationTime(grant.sub === 'expired' ? 1 : '5m')
-      .sign(grant.sub === 'signature' ? wrongKey : signingKey);
-    const access_token = b64url(randomBytes(16));
-    profiles.set(`Bearer ${access_token}`, {
-      sub: grant.sub === 'mismatch' ? 'alice' : grant.sub,
-      name: grant.name,
-      email:
-        grant.sub === 'fallback'
-          ? undefined
-          : `${grant.sub === 'collision' ? 'alice' : grant.sub}@example.test`,
-    });
-    sendJson(res, {
-      id_token: grant.sub === 'missing' ? undefined : id_token,
-      access_token,
-      token_type: 'Bearer',
-      scope: grant.sub === 'no-scope' ? undefined : scope,
-    });
-  } else if (req.url === '/api/auth/oauth2/userinfo') {
-    stats.userInfoCalls++;
-    const profile = profiles.get(req.headers.authorization);
-    sendJson(res, profile ?? { error: 'invalid_token' }, profile ? 200 : 401);
-  } else {
-    sendJson(res, { error: 'not_found' }, 404);
-  }
-});
-oidc.listen(OIDC_PORT, '127.0.0.1');
-await once(oidc, 'listening');
-
-execFileSync(
-  'cf',
-  ['d1', 'migrations', 'apply', DB_ID, '--dir', 'migrations', '--local', '--persist-to', persist],
-  {
-    stdio: 'ignore',
-  },
-);
-const server = spawn('cf', ['dev', '--', '--port', String(PORT), '--host', '127.0.0.1'], {
-  // BX_VERBOSE=1 shows the Worker's logs, which say why a request failed.
-  stdio: process.env.BX_VERBOSE ? 'inherit' : 'ignore',
-  detached: true,
-  env: { ...process.env, BX_PERSIST: persist, BX_OIDC_ISSUER: ISSUER },
-});
-const stop = () => {
-  try {
-    if (server.pid) {
-      process.kill(-server.pid);
-    }
-  } catch {}
-  oidc.close();
-};
-process.on('exit', stop);
-
-async function waitUp() {
-  for (let i = 0; i < 60; i++) {
-    try {
-      const r = await fetch(`${B}/api/me`);
-      if (r.status < 500) {
-        return;
-      }
-    } catch {}
-    await sleep(500);
-  }
-  throw new Error('dev server did not start');
-}
+import {
+  B,
+  ISSUER,
+  b64url,
+  discovery,
+  issued,
+  s256,
+  sql,
+  stats,
+  stop,
+  waitUp,
+} from './local-server.mjs';
 
 let clientNumber = 0;
 async function call(method, path, { token, house, json, form, cookie } = {}) {
@@ -246,13 +103,13 @@ async function oidcFlow({ sub, name, nativeChallenge, sendStateCookie = true, re
     },
   );
 }
-const sqliteFile = () => {
-  const dir = join(persist, 'v3', 'd1', 'miniflare-D1DatabaseObject');
-  return join(
-    dir,
-    readdirSync(dir).find((f) => f.endsWith('.sqlite')),
+
+const counts = () =>
+  JSON.stringify(
+    sql(
+      'SELECT (SELECT count(*) FROM user) AS a,(SELECT count(*) FROM users) AS b,(SELECT count(*) FROM account) AS c,(SELECT count(*) FROM session) AS d',
+    ),
   );
-};
 
 let passed = 0;
 async function check(name, fn) {
@@ -264,15 +121,6 @@ async function check(name, fn) {
 try {
   await waitUp();
   const A = await login('alice');
-  const counts = () =>
-    execFileSync(
-      'sqlite3',
-      [
-        sqliteFile(),
-        'SELECT (SELECT count(*) FROM user),(SELECT count(*) FROM users),(SELECT count(*) FROM account),(SELECT count(*) FROM session)',
-      ],
-      { encoding: 'utf8' },
-    );
   for (const sub of [
     'issuer',
     'audience',
@@ -358,11 +206,8 @@ try {
   });
 
   // Set up the initial owner as a deployment administrator would, on the throwaway test database.
-  execFileSync('sqlite3', [
-    sqliteFile(),
-    `INSERT INTO members (house_id, user_id, role, created_at)
-     SELECT 'HOME0000', id, 'owner', 1 FROM users WHERE auth_sub = 'alice';`,
-  ]);
+  sql(`INSERT INTO members (house_id, user_id, role, created_at)
+     SELECT 'HOME0000', id, 'owner', 1 FROM users WHERE auth_sub = 'alice'`);
   const ownerSession = await call('GET', '/api/me', { token: A });
   assert.deepEqual(ownerSession.data.houses, [{ id: 'HOME0000', name: 'Home', role: 'owner' }]);
 
@@ -687,11 +532,9 @@ try {
             : { cookie: cookieFrom(await oidcFlow({ sub: 'erin', name: 'Erin' }), cookieName) };
         const me = async () => (await call('GET', '/api/me', credentials)).data.user;
         assert.ok(await me());
-        const db = sqliteFile();
-        execFileSync('sqlite3', [
-          db,
-          "CREATE TRIGGER block_logout BEFORE DELETE ON session BEGIN SELECT RAISE(ABORT, 'delete failed'); END;",
-        ]);
+        sql(
+          "CREATE TRIGGER block_logout BEFORE DELETE ON session BEGIN SELECT RAISE(ABORT, 'delete failed'); END",
+        );
         try {
           const failed = await call('POST', '/auth/logout', credentials);
           assert.equal(failed.status, 503);
@@ -699,7 +542,7 @@ try {
           assert.equal(cookieFrom(failed, cookieName), null);
           assert.ok(await me());
         } finally {
-          execFileSync('sqlite3', [db, 'DROP TRIGGER block_logout']);
+          sql('DROP TRIGGER block_logout');
         }
         const retry = await call('POST', '/auth/logout', credentials);
         assert.equal(retry.status, 200);
@@ -833,10 +676,9 @@ try {
   await check('expired invite returns 410 expired', async () => {
     const r = await call('POST', '/api/houses/HOME0000/invites', { token: A });
     const tok = r.data.url.split('/invite/')[1];
-    execFileSync('sqlite3', [
-      sqliteFile(),
+    sql(
       'UPDATE invites SET expires_at = 1 WHERE created_at = (SELECT MAX(created_at) FROM invites)',
-    ]);
+    );
     assert.equal((await call('GET', `/api/invites/${tok}`, { token: D })).data.status, 'expired');
     assert.equal((await call('GET', `/api/invites/${tok}`)).status, 401);
     const acc = await call('POST', `/api/invites/${tok}/accept`, { token: D });
@@ -914,10 +756,10 @@ try {
   });
 
   console.log(`PASS (${passed} checks)`);
-  stop();
+  await stop();
   process.exit(0);
 } catch (error) {
   console.error(`FAIL after ${passed} checks:`, error.message);
-  stop();
+  await stop();
   process.exit(1);
 }

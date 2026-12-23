@@ -48,13 +48,14 @@ pnpm --filter @box/worker exec cf dev -- --port 8788
 
 Open [http://localhost:8788](http://localhost:8788). Rebuild the web export after app changes. Local HTTP is for the shell and mock integration tests only. The shared client requires the registered HTTPS callback.
 
-| Command                              | Runs                                                                      |
-| ------------------------------------ | ------------------------------------------------------------------------- |
-| `pnpm check`                         | Everything CI checks except the Android build                             |
-| `pnpm --filter @box/app check:expo`  | Expo dependency checks and Expo Doctor                                    |
-| `pnpm --filter @box/worker test:api` | HTTP integration checks with isolated local D1/R2 and a fake OIDC service |
+| Command                                  | Runs                                                                            |
+| ---------------------------------------- | ------------------------------------------------------------------------------- |
+| `pnpm check`                             | Everything CI checks except the Android build                                   |
+| `pnpm --filter @box/app check:expo`      | Expo dependency checks and Expo Doctor                                          |
+| `pnpm --filter @box/worker test:api`     | HTTP integration checks with isolated local D1/R2 and a fake OIDC service       |
+| `pnpm --filter @box/worker test:browser` | The main journey through the web export in Chromium, on the same local services |
 
-To run the API checks by themselves in a fresh checkout, run `pnpm build:web` first to export the shell. They load the test credentials in `apps/worker/test/dev.vars` and ignore your own `apps/worker/.dev.vars`. Never deploy the fixture. The checks exercise the real Worker callback, D1 sessions and Android exchange.
+The browser journey needs Playwright's Chromium: run `pnpm --filter @box/worker exec playwright install --only-shell chromium` once. To run the API or browser checks by themselves, run `pnpm build:web` first to export the app. They load the test credentials in `apps/worker/test/dev.vars` and ignore your own `apps/worker/.dev.vars`. Never deploy the fixture. The checks exercise the real Worker callback, D1 sessions and Android exchange.
 
 <details>
 <summary>Android development and release builds</summary>

@@ -22,6 +22,8 @@ jobs:
         with:
           cache: true
           require-lockfile: true
+      - name: Browser for the web journey
+        run: pnpm --filter @box/worker exec playwright install --with-deps --only-shell chromium
       - run: pnpm check
 
   android:

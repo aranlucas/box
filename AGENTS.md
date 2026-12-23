@@ -6,10 +6,11 @@ A pnpm workspace: the Expo app (`apps/app`, which has its own `AGENTS.md`), the 
 
 ```sh
 pnpm install --frozen-lockfile
+pnpm --filter @box/worker exec playwright install --only-shell chromium # once per Playwright version
 pnpm check
 ```
 
-`pnpm check` is what CI runs, and takes about 30 seconds: lint, formatting, types, unit tests, Expo SDK versions, the web export, and the Worker's API against a local D1, R2 and sign-in service. It needs no accounts or secrets, and never reads or changes `apps/worker/.dev.vars`. The API check needs the `sqlite3` command.
+`pnpm check` is what CI runs, and takes about 40 seconds: lint, formatting, types, unit tests (including the D1 migrations), Expo SDK versions, the web export, then the Worker's API and one journey through the web app in Chromium, both against a local D1, R2 and sign-in service. It needs no accounts or secrets, and never reads or changes `apps/worker/.dev.vars`.
 
 It does not cover the Android build (CI does that separately), iOS, a real printer, the real sign-in service, or AI results: the OpenAI key is a dummy, so every photo takes the "AI couldn't read it" path.
 
