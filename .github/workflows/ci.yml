@@ -24,7 +24,7 @@ jobs:
           require-lockfile: true
       - name: Browser for the web journey
         run: pnpm --filter @box/worker exec playwright install --with-deps --only-shell chromium
-      - run: pnpm check
+      - run: pnpm check:ci
 
   android:
     uses: ./.github/workflows/android.yml

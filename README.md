@@ -50,7 +50,8 @@ Open [http://localhost:8788](http://localhost:8788). Rebuild the web export afte
 
 | Command                                  | Runs                                                                            |
 | ---------------------------------------- | ------------------------------------------------------------------------------- |
-| `pnpm check`                             | Everything CI checks except the Android build                                   |
+| `pnpm check:ci`                          | Everything CI checks except the Android build. Run it before a task is done     |
+| `pnpm check`                             | The quick part of it: lint, formatting check, type checks, and unit tests       |
 | `pnpm --filter @box/app check:expo`      | Expo dependency checks and Expo Doctor                                          |
 | `pnpm --filter @box/worker test:api`     | HTTP integration checks with isolated local D1/R2 and a fake OIDC service       |
 | `pnpm --filter @box/worker test:browser` | The main journey through the web export in Chromium, on the same local services |
@@ -131,7 +132,7 @@ After the first sign-in, seed the first owner in D1 by inserting a row into `mem
 
 ### CI and releases
 
-[CI](.github/workflows/ci.yml) runs `pnpm check` and builds an ARM64 Android APK. Use [Conventional Commits](https://www.conventionalcommits.org/) for PR titles because the squash commit drives [Release Please](https://github.com/googleapis/release-please). An app feature or fix starts a release PR that updates the app version, Android version code, and changelog. Merging that PR tags the release and attaches `box-vX.Y.Z-arm64.apk`.
+[CI](.github/workflows/ci.yml) runs `pnpm check:ci` and builds an ARM64 Android APK. Workers Builds runs `pnpm check`, so keep that one free of browser needs. Use [Conventional Commits](https://www.conventionalcommits.org/) for PR titles because the squash commit drives [Release Please](https://github.com/googleapis/release-please). An app feature or fix starts a release PR that updates the app version, Android version code, and changelog. Merging that PR tags the release and attaches `box-vX.Y.Z-arm64.apk`.
 
 [Release](.github/workflows/release.yml) builds the APK, then a separate job re-signs it with the production key and checks the certificate before attaching it. The keystore and its password are secrets in the `android-release` environment, which only `main` can use, so pull request workflows and the Gradle build never see them. The production certificate (`CN=Box`) has this SHA-256 fingerprint:
 
