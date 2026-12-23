@@ -1,7 +1,7 @@
 import type { Box, BoxRow, BoxStatus, Photo } from '@box/api';
 import { env } from 'cloudflare:workers';
 import { Hono, type Context } from 'hono';
-import { createMiddleware } from 'hono/factory';
+import { defineMiddleware } from 'hono/handler';
 import { HTTPException } from 'hono/http-exception';
 import { z } from 'zod';
 import { extractContents, TITLE_MAX, type Extraction } from './ai.ts';
@@ -55,7 +55,7 @@ function boxHouseId(c: Context) {
 }
 
 /** Box-by-id: the caller must belong to the box's own house. */
-const requireBoxAccess = createMiddleware<HouseEnv>(async (c, next) => {
+const requireBoxAccess = defineMiddleware<HouseEnv>(async (c, next) => {
   const user = await userFromRequest(c);
   if (!user) {
     return c.json({ error: 'Sign in required' }, 401);
