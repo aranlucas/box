@@ -21,7 +21,7 @@ npx expo-doctor             # diagnose dependency and config issues
 npx expo install --fix      # fix incompatible package versions
 ```
 
-Run `pnpm check` from the repo root (lint, format, typecheck and tests for every package) before declaring any task done.
+Run `pnpm check` from the repo root before declaring any task done. `/AGENTS.md` says what it covers.
 
 ## Code style
 

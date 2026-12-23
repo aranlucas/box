@@ -4,7 +4,7 @@
 // Usage: node test/api-check.mjs        (from apps/worker; BX_VERBOSE=1 to see the Worker's logs)
 import { spawn, execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -15,12 +15,13 @@ import assert from 'node:assert/strict';
 const PORT = 8799;
 const B = `http://127.0.0.1:${PORT}`;
 const DB_ID = '52c32efc-6ee3-48d8-8b4e-f41ad071a511';
-const vars = readFileSync('.dev.vars', 'utf8');
+const vars = readFileSync('test/dev.vars', 'utf8');
 const CLIENT_ID = /AUTH_CLIENT_ID=(.*)/.exec(vars)[1].trim();
 const CLIENT_SECRET = /AUTH_CLIENT_SECRET=(.*)/.exec(vars)[1].trim();
-assert.equal(CLIENT_ID, 'test-client', 'Use test/dev.vars for the mock identity provider');
-assert.ok(CLIENT_SECRET === 'test-secret', 'Use only the test client secret');
 const persist = mkdtempSync(join(tmpdir(), 'bx-api-check-'));
+// vite.config.ts makes this directory the Worker's envDir, so the test values are the only ones
+// loaded: a developer's own apps/worker/.dev.vars is neither read nor written.
+copyFileSync('test/dev.vars', join(persist, '.dev.vars'));
 
 // ---- Fake OIDC provider (stands in for auth.aranlucas.workers.dev) -------------------------
 const { SignJWT, exportJWK, generateKeyPair } = await import('jose');

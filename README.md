@@ -50,11 +50,11 @@ Open [http://localhost:8788](http://localhost:8788). Rebuild the web export afte
 
 | Command                              | Runs                                                                      |
 | ------------------------------------ | ------------------------------------------------------------------------- |
-| `pnpm check`                         | Lint, formatting check, type checks, and unit tests                       |
+| `pnpm check`                         | Everything CI checks except the Android build                             |
 | `pnpm --filter @box/app check:expo`  | Expo dependency checks and Expo Doctor                                    |
 | `pnpm --filter @box/worker test:api` | HTTP integration checks with isolated local D1/R2 and a fake OIDC service |
 
-For the API checks in a fresh checkout, run `pnpm build:web` to export the shell, then `cp -n apps/worker/test/dev.vars apps/worker/.dev.vars`. Use only these test credentials with the loopback provider. Never deploy the fixture. The checks exercise the real Worker callback, D1 sessions and Android exchange.
+To run the API checks by themselves in a fresh checkout, run `pnpm build:web` first to export the shell. They load the test credentials in `apps/worker/test/dev.vars` and ignore your own `apps/worker/.dev.vars`. Never deploy the fixture. The checks exercise the real Worker callback, D1 sessions and Android exchange.
 
 <details>
 <summary>Android development and release builds</summary>
@@ -130,7 +130,7 @@ After the first sign-in, seed the first owner in D1 by inserting a row into `mem
 
 ### CI and releases
 
-[CI](.github/workflows/ci.yml) runs the workspace checks, exports the web app, and builds an ARM64 Android APK. Use [Conventional Commits](https://www.conventionalcommits.org/) for PR titles because the squash commit drives [Release Please](https://github.com/googleapis/release-please). An app feature or fix starts a release PR that updates the app version, Android version code, and changelog. Merging that PR tags the release and attaches `box-vX.Y.Z-arm64.apk`.
+[CI](.github/workflows/ci.yml) runs `pnpm check` and builds an ARM64 Android APK. Use [Conventional Commits](https://www.conventionalcommits.org/) for PR titles because the squash commit drives [Release Please](https://github.com/googleapis/release-please). An app feature or fix starts a release PR that updates the app version, Android version code, and changelog. Merging that PR tags the release and attaches `box-vX.Y.Z-arm64.apk`.
 
 [Release](.github/workflows/release.yml) builds the APK, then a separate job re-signs it with the production key and checks the certificate before attaching it. The keystore and its password are secrets in the `android-release` environment, which only `main` can use, so pull request workflows and the Gradle build never see them. The production certificate (`CN=Box`) has this SHA-256 fingerprint:
 

@@ -11,7 +11,7 @@
     "format:check": "oxfmt --check",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
-    "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test",
+    "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm --filter @box/app exec expo install --check && pnpm build:web && pnpm --filter @box/worker test:api",
     "build:web": "pnpm --filter @box/app export:web"
   },
   "commitlint": {
