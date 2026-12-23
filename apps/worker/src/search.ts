@@ -1,4 +1,4 @@
-import { createOpenAI } from '@ai-sdk/openai';
+import { provider } from './provider.ts';
 import type { BoxSummary } from '@box/api';
 import { cosineSimilarity, embedMany } from 'ai';
 
@@ -95,7 +95,7 @@ export function embeddingDocument(title: string, room: string | null, items: str
 }
 
 export async function embedSearchTexts(apiKey: string, values: string[]) {
-  const openai = createOpenAI({ apiKey });
+  const openai = provider(apiKey);
   const { embeddings } = await embedMany({
     model: openai.embedding(MODEL),
     values,

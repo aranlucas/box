@@ -152,8 +152,9 @@ async function storeAndExtract(
     image: photo.bytes,
     mediaType: photo.type,
     existingItems,
-  }).catch((error: unknown) => {
-    console.error('AI extraction failed', error);
+  }).catch(() => {
+    // SDK errors can contain the photo, prompt and provider response.
+    console.error('AI extraction failed');
     return undefined;
   });
   await env.PHOTOS.put(r2Key, photo.bytes, { httpMetadata: { contentType: photo.type } });
@@ -235,8 +236,8 @@ api.post('/spice-labels/match', requireHouse, async (c) => {
       mediaType: photo.type,
     });
     return c.json({ match });
-  } catch (error) {
-    console.error('Spice font match failed', error);
+  } catch {
+    console.error('Spice font match failed');
     throw new HTTPException(502, {
       message: 'Couldn’t read that label. Try a closer photo, or pick a font yourself.',
     });
