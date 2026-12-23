@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.0](https://github.com/aranlucas/box/compare/v2.0.0...v2.1.0) (2026-12-23)
+
+
+### Features
+
+* let owners rename a house, and check everything with one local command ([#58](https://github.com/aranlucas/box/issues/58)) ([7b3f74b](https://github.com/aranlucas/box/commit/7b3f74b061e2e7da7605f2ecf7f103bae1bc5f39))
+
 ## [2.0.0](https://github.com/aranlucas/box/compare/v1.8.0...v2.0.0) (2026-12-16)
 
 
