@@ -1,7 +1,7 @@
 import type { House, InviteInfo, InviteStatus, Me, Member, PendingInvite, Role } from '@box/api';
 import { env } from 'cloudflare:workers';
 import { Hono, type Context } from 'hono';
-import { createMiddleware } from 'hono/factory';
+import { defineMiddleware } from 'hono/handler';
 import { z } from 'zod';
 import { userFromRequest, type User } from './auth/session.ts';
 import { allow, body, PUBLIC_ORIGIN, randomToken, sha256Hex } from './util.ts';
@@ -43,7 +43,7 @@ export async function enterHouse(
 }
 
 /** The caller must belong to the house named by x-house-id. */
-export const requireHouse = createMiddleware<HouseEnv>(
+export const requireHouse = defineMiddleware<HouseEnv>(
   async (c, next) =>
     (await enterHouse(c, await userFromRequest(c), c.req.header('x-house-id'))) ?? next(),
 );
@@ -51,7 +51,7 @@ export const requireHouse = createMiddleware<HouseEnv>(
 type UserEnv = { Variables: { user: User } };
 
 /** Routes behind this read the signed-in user from `c.var.user`. */
-const requireUser = createMiddleware<UserEnv>(async (c, next) => {
+const requireUser = defineMiddleware<UserEnv>(async (c, next) => {
   const user = await userFromRequest(c);
   if (!user) {
     return c.json({ error: 'Sign in required' }, 401);
