@@ -97,7 +97,8 @@ function SignedOut({ error }: { error?: string }) {
           }}
         />
         <Text style={[styles.muted, styles.center]}>
-          Scan a label with your phone camera to see what’s inside, even when you’re signed out.
+          Scan a label with your phone camera to open its box. You’ll be asked to sign in, and only
+          members of its house can see what’s inside.
         </Text>
       </View>
     </Screen>
