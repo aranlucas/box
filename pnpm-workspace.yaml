@@ -11,3 +11,7 @@ overrides:
   # Minimatch#match, pattern and negate, which 11 keeps. Drop this once
   # @expo/fingerprint depends on minimatch 11.
   '@expo/fingerprint>minimatch': '^11.0.10'
+  # plist <5.0.1 has uncontrolled recursion in its binary parser (Dependabot alert 10).
+  # simple-plist, reached only through Expo's config plugins, pins ^3, so Dependabot
+  # cannot update it. Drop this once simple-plist depends on plist >=5.0.1.
+  'simple-plist>plist': '^6.0.2'
