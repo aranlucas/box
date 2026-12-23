@@ -94,6 +94,8 @@ export const api = {
   me: () => request<Me>('/me'),
   createHouse: (name: string) =>
     request<{ house: House }>('/houses', json('POST', { name })).then((r) => r.house),
+  renameHouse: (houseId: string, name: string) =>
+    request<{ house: House }>(`/houses/${houseId}`, json('PATCH', { name })).then((r) => r.house),
   members: (houseId: string) =>
     request<{ members: Member[]; invites: PendingInvite[] }>(`/houses/${houseId}/members`),
   removeMember: (houseId: string, userId: string) =>

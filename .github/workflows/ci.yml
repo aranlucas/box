@@ -23,18 +23,9 @@ jobs:
           cache: true
           save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
           require-lockfile: true
-      - run: pnpm lint
-      - run: pnpm format:check
-      - run: pnpm typecheck
-      - run: pnpm test
-      - name: Web export
-        run: pnpm build:web
-      - name: Worker API with a local identity provider
-        run: |
-          cp apps/worker/test/dev.vars apps/worker/.dev.vars
-          pnpm --filter @box/worker test:api
-      - name: Expo SDK versions
-        run: pnpm --filter @box/app exec expo install --check
+      - name: Browser for the web journey
+        run: pnpm --filter @box/worker exec playwright install --with-deps --only-shell chromium
+      - run: pnpm check:ci
 
   android:
     uses: ./.github/workflows/android.yml
