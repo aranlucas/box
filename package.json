@@ -20,15 +20,15 @@
     ]
   },
   "devDependencies": {
-    "@commitlint/cli": "21.2.4",
-    "@commitlint/config-conventional": "21.2.4",
+    "@commitlint/cli": "21.3.0",
+    "@commitlint/config-conventional": "21.3.0",
     "eslint-import-resolver-typescript": "3.10.1",
     "eslint-plugin-expo": "1.2.1",
     "eslint-plugin-import": "2.32.0",
     "eslint-plugin-react": "7.37.5",
     "eslint-plugin-react-hooks": "7.1.1",
     "husky": "9.1.7",
-    "oxfmt": "0.79.0",
+    "oxfmt": "0.84.0",
     "oxlint": "1.94.0",
     "oxlint-config-universe": "0.2.0",
     "oxlint-tsgolint": "7.0.2007",
