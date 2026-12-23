@@ -62,7 +62,7 @@ describe('box inventory', () => {
     try {
       await live.preload();
       await db.collection(boxInventory('H2', 'U1')).preload();
-      expect(live.toArray.map((box) => box.id)).toEqual([second.id, first.id]);
+      expect(live.toArray.map((box: BoxSummary) => box.id)).toEqual([second.id, first.id]);
       expect(await queryClient.query(queries.boxSearch('H1', 'U1', 'supplies'))).toEqual([
         first,
         second,
@@ -73,7 +73,9 @@ describe('box inventory', () => {
       await refreshHouseBoxes(queryClient, 'H1');
 
       await vi.waitFor(() =>
-        expect(live.toArray.map((box) => [box.id, box.status])).toEqual([[first.id, 'unpacked']]),
+        expect(live.toArray.map((box: BoxSummary) => [box.id, box.status])).toEqual([
+          [first.id, 'unpacked'],
+        ]),
       );
       expect(listBoxes.mock.calls.map(([houseId, q]) => [houseId, q])).toEqual([['H1', '']]);
       expect(
@@ -104,7 +106,7 @@ describe('box inventory', () => {
       await initialLoad;
       expect(initialSignal?.aborted).toBe(true);
       expect(listBoxes).toHaveBeenCalledTimes(2);
-      expect(source.toArray.map((box) => box.id)).toEqual([fresh.id]);
+      expect(source.toArray.map((box: BoxSummary) => box.id)).toEqual([fresh.id]);
     } finally {
       subscription.unsubscribe();
     }
@@ -124,7 +126,7 @@ describe('box inventory', () => {
       onlineManager.setOnline(true);
 
       await vi.waitFor(() => expect(live.status).toBe('ready'));
-      expect(live.toArray.map((row) => row.id)).toEqual([recovered.id]);
+      expect(live.toArray.map((row: BoxSummary) => row.id)).toEqual([recovered.id]);
     } finally {
       subscription.unsubscribe();
       await live.cleanup();

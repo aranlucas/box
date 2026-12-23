@@ -1,8 +1,13 @@
-import { collectionOptions, createLiveQueryCollection, type DbClient } from '@tanstack/db';
+import {
+  collectionOptions,
+  createLiveQueryCollection,
+  type DbClient,
+  type Ref,
+} from '@tanstack/db';
 import { focusManager, onlineManager, type QueryClient } from '@tanstack/query-core';
 import { queryCollectionOptions } from '@tanstack/query-db-collection';
 
-import { api } from './api';
+import { api, type BoxSummary } from './api';
 import { houseBoxesKey } from './queries';
 
 export function boxInventory(houseId: string, userId: string) {
@@ -42,7 +47,7 @@ export function orderedBoxInventory(db: DbClient, houseId: string, userId: strin
 
 function createOrderedInventory(source: InventorySource) {
   const inventory = createLiveQueryCollection((q) =>
-    q.from({ box: source }).orderBy(({ box }) => box.number, 'desc'),
+    q.from({ box: source }).orderBy(({ box }: { box: Ref<BoxSummary> }) => box.number, 'desc'),
   );
   const retry = (available: boolean) => {
     if (available && onlineManager.isOnline()) {
