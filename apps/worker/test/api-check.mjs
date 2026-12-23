@@ -104,6 +104,9 @@ async function oidcFlow({ sub, name, nativeChallenge, sendStateCookie = true, re
   );
 }
 
+const renameHome = (token, name) =>
+  call('PATCH', '/api/houses/HOME0000', { token, json: { name } });
+
 const counts = () =>
   JSON.stringify(
     sql(
@@ -261,6 +264,24 @@ try {
       (await call('POST', '/api/houses', { token: Bob, json: { name: 'Mine' } })).status,
       403,
     );
+  });
+
+  await check('only an owner can rename a house', async () => {
+    const homeName = async () =>
+      (await call('GET', '/api/me', { token: A })).data.houses.find((h) => h.id === 'HOME0000')
+        .name;
+    // Bob is a member, Carol belongs to no house, and the last caller is signed out.
+    assert.equal((await renameHome(Bob, 'Taken over')).status, 403);
+    assert.equal((await renameHome(C, 'Taken over')).status, 403);
+    assert.equal((await renameHome(undefined, 'Taken over')).status, 401);
+    assert.equal((await renameHome(A, '   ')).status, 400);
+    assert.equal((await renameHome(A, 'x'.repeat(61))).status, 400);
+    assert.equal(await homeName(), 'Home');
+    const renamed = await renameHome(A, '  Lake house  ');
+    assert.equal(renamed.status, 200, JSON.stringify(renamed.data));
+    assert.deepEqual(renamed.data.house, { id: 'HOME0000', name: 'Lake house', role: 'owner' });
+    assert.equal(await homeName(), 'Lake house');
+    assert.equal((await renameHome(A, 'Home')).status, 200);
   });
 
   await check('listing without membership is forbidden', async () => {

@@ -59,3 +59,17 @@ test('sign in, create a box from a photo, edit it, and find the edits after a re
   await page.goto('/');
   await expect(page.getByRole('button', { name: 'Box 1, Baking supplies' })).toBeVisible();
 });
+
+test('an owner renames the house in settings', async ({ page }) => {
+  await page.goto('/auth/login?return=/settings');
+  await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+  const rename = page.getByRole('button', { name: 'Rename house' });
+  await expect(rename).toBeDisabled();
+  await page.getByLabel('Name of this house').fill('Lake house');
+  await rename.click();
+  await expect(page.getByRole('heading', { name: 'Lake house' })).toBeVisible();
+  await expect(rename).toBeDisabled();
+
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Lake house' })).toBeVisible();
+});

@@ -22,6 +22,11 @@ import { PrinterBar } from '@/ui/printer-bar';
 import { colors, space } from '@/ui/theme';
 
 const HOUSE_NAME_MAX = 60;
+const houseNameRules = {
+  validate: (name: string) =>
+    (name.trim().length > 0 && name.trim().length <= HOUSE_NAME_MAX) ||
+    `Name it in 1–${HOUSE_NAME_MAX} characters`,
+};
 // React Native Web still uses blurOnSubmit to control Enter in single-line inputs.
 const keepEditingOnSubmit =
   Platform.OS === 'web' ? { blurOnSubmit: false } : ({ submitBehavior: 'submit' } as const);
@@ -81,6 +86,7 @@ function HouseSettings({ house, user }: { house: House; user: User }) {
       </View>
       {people.error ? <Banner tone="error">{people.error.message}</Banner> : null}
       {people.data ? <People house={house} me={user} members={people.data.members} /> : null}
+      {isOwner ? <RenameHouse key={house.id} house={house} /> : null}
       {isOwner ? <Invites house={house} pending={people.data?.invites ?? []} /> : null}
       <Card>
         <Text style={styles.h2}>Printer</Text>
@@ -236,6 +242,47 @@ function Invites({ house, pending }: { house: House; pending: PendingInvite[] })
   );
 }
 
+function RenameHouse({ house }: { house: House }) {
+  const qc = useQueryClient();
+  const rename = useMutation({
+    mutationFn: (name: string) => api.renameHouse(house.id, name),
+    // Every screen reads the house's name from here.
+    onSuccess: () => qc.invalidateQueries({ queryKey: queries.me().queryKey }),
+  });
+  // `values` follows the saved name, so the button is off again once the rename is in.
+  const form = useForm({ values: { name: house.name }, mode: 'onChange' });
+  const canSave = form.formState.isValid && form.formState.isDirty;
+  const submit = () => {
+    if (!canSave || rename.isPending) {
+      return;
+    }
+    void form.handleSubmit(({ name }) => {
+      rename.mutate(name.trim());
+    })();
+  };
+
+  return (
+    <Card>
+      <FormField
+        control={form.control}
+        name="name"
+        rules={houseNameRules}
+        label="Name of this house"
+        {...keepEditingOnSubmit}
+        onSubmitEditing={submit}
+      />
+      {rename.error ? <Banner tone="error">{rename.error.message}</Banner> : null}
+      <Button
+        label="Rename house"
+        variant="secondary"
+        busy={rename.isPending}
+        disabled={!canSave}
+        onPress={submit}
+      />
+    </Card>
+  );
+}
+
 function NewHouse() {
   const create = useEnterHouse(api.createHouse);
   const form = useForm({ defaultValues: { name: '' }, mode: 'onChange' });
@@ -254,11 +301,7 @@ function NewHouse() {
       <FormField
         control={form.control}
         name="name"
-        rules={{
-          validate: (name) =>
-            (name.trim().length > 0 && name.trim().length <= HOUSE_NAME_MAX) ||
-            `Name it in 1–${HOUSE_NAME_MAX} characters`,
-        }}
+        rules={houseNameRules}
         label="House name"
         placeholder="e.g. Storage unit"
         {...keepEditingOnSubmit}

@@ -76,7 +76,7 @@ houseRoutes.get('/me', async (c) => {
   return c.json<Me>({ user, houses });
 });
 
-const newHouse = z.object({
+const houseInput = z.object({
   name: z
     .string('Name required')
     .trim()
@@ -87,7 +87,7 @@ const newHouse = z.object({
 // Only existing owners may create more houses: a stranger who signs in can't spend AI budget.
 houseRoutes.post('/houses', requireUser, async (c) => {
   const { user } = c.var;
-  const { name } = await body(c, newHouse);
+  const { name } = await body(c, houseInput);
   const owns = await env.DB.prepare(
     "SELECT 1 FROM members WHERE user_id = ? AND role = 'owner' LIMIT 1",
   )
@@ -108,6 +108,16 @@ houseRoutes.post('/houses', requireUser, async (c) => {
       "INSERT INTO members (house_id, user_id, role, created_at) VALUES (?, ?, 'owner', ?)",
     ).bind(id, user.id, now),
   ]);
+  return c.json<{ house: House }>({ house: { id, name, role: 'owner' } });
+});
+
+houseRoutes.patch('/houses/:id', requireUser, async (c) => {
+  const id = c.req.param('id');
+  if ((await roleIn(c.var.user.id, id)) !== 'owner') {
+    return c.json({ error: 'Only owners can rename a house' }, 403);
+  }
+  const { name } = await body(c, houseInput);
+  await env.DB.prepare('UPDATE houses SET name = ? WHERE id = ?').bind(name, id).run();
   return c.json<{ house: House }>({ house: { id, name, role: 'owner' } });
 });
 
