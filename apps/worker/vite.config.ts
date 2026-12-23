@@ -13,6 +13,9 @@ export default defineConfig(({ command }) => ({
   // Its own cache, and so its own Vite lock: the checks can run while `cf dev` is open.
   cacheDir: persistPath && `${persistPath}/vite`,
   define: {
+    BX_OFFLINE_AI: JSON.stringify(
+      command === 'serve' && !!persistPath && !!process.env.BX_OIDC_ISSUER,
+    ),
     // Test-only: point OIDC at a fake issuer (test/local-server.mjs). Empty in real builds → production issuer.
     __BX_OIDC_ISSUER__: JSON.stringify(
       command === 'serve' ? (process.env.BX_OIDC_ISSUER ?? '') : '',

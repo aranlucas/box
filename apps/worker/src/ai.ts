@@ -1,4 +1,4 @@
-import { createOpenAI } from '@ai-sdk/openai';
+import { provider } from './provider.ts';
 import { generateText, Output } from 'ai';
 import { titleLayout } from '@box/label';
 import { z } from 'zod';
@@ -46,7 +46,7 @@ export async function extractContents(opts: {
   mediaType: string;
   existingItems?: string[];
 }): Promise<Extraction> {
-  const openai = createOpenAI({ apiKey: opts.apiKey });
+  const openai = provider(opts.apiKey);
   const existing = opts.existingItems?.length
     ? `Items already recorded for this box: ${opts.existingItems.join(', ')}.`
     : 'This is the first photo of this box.';
@@ -54,13 +54,13 @@ export async function extractContents(opts: {
   const { output } = await generateText({
     model: openai(opts.model),
     output: Output.object({ schema: extractionSchema }),
-    system: SYSTEM,
+    instructions: SYSTEM,
     messages: [
       {
         role: 'user',
         content: [
           { type: 'text', text: `${existing} Describe what is in this box.` },
-          { type: 'image', image: opts.image, mediaType: opts.mediaType },
+          { type: 'file', data: opts.image, mediaType: opts.mediaType },
         ],
       },
     ],

@@ -1,4 +1,4 @@
-import { createOpenAI } from '@ai-sdk/openai';
+import { provider } from './provider.ts';
 import type { SpiceMatch } from '@box/api';
 import { LETTER_CASES, SPICE_FONT_IDS, SPICE_FONTS } from '@box/label/spiceFonts';
 import { generateText, Output } from 'ai';
@@ -32,17 +32,17 @@ export async function matchSpiceFont(opts: {
   image: Uint8Array;
   mediaType: string;
 }): Promise<SpiceMatch> {
-  const openai = createOpenAI({ apiKey: opts.apiKey });
+  const openai = provider(opts.apiKey);
   const { output } = await generateText({
     model: openai(opts.model),
     output: Output.object({ schema: matchSchema }),
-    system: SYSTEM,
+    instructions: SYSTEM,
     messages: [
       {
         role: 'user',
         content: [
           { type: 'text', text: 'Which typeface is the spice name on this label set in?' },
-          { type: 'image', image: opts.image, mediaType: opts.mediaType },
+          { type: 'file', data: opts.image, mediaType: opts.mediaType },
         ],
       },
     ],

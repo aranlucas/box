@@ -1,0 +1,14 @@
+import { createOpenAI } from '@ai-sdk/openai';
+
+declare const BX_OFFLINE_AI: boolean;
+
+// The local API and browser harness must never send photos or search text to OpenAI.
+export function provider(apiKey: string) {
+  return createOpenAI({
+    apiKey,
+    fetch: BX_OFFLINE_AI
+      ? () =>
+          Promise.resolve(Response.json({ error: { message: 'Offline test' } }, { status: 401 }))
+      : undefined,
+  });
+}
