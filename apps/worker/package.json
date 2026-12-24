@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "cf dev",
+    "dev": "varlock run --inject vars -- cf dev",
     "build": "cf build",
     "migrate": "cf d1 migrations apply 52c32efc-6ee3-48d8-8b4e-f41ad071a511 --dir migrations",
     "migrate:local": "cf d1 migrations apply 52c32efc-6ee3-48d8-8b4e-f41ad071a511 --dir migrations --local",
@@ -29,8 +29,10 @@
   "devDependencies": {
     "@cloudflare/vite-plugin": "2.2.3",
     "@playwright/test": "1.66.1",
+    "@varlock/infisical-plugin": "2.1.3",
     "cf": "^1.4.0",
     "typescript": "^7.1.2",
+    "varlock": "1.26.0",
     "vite": "^8.4.5",
     "vitest": "^5.1.2"
   }
