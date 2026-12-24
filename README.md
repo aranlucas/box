@@ -21,8 +21,10 @@ Use the Node version in [`.nvmrc`](.nvmrc) and the pnpm version in [`package.jso
 pnpm install
 pnpm --filter @box/worker migrate:local
 pnpm build:web                                    # again after app changes
-pnpm --filter @box/worker exec cf dev -- --port 8788
+pnpm --filter @box/worker dev -- --port 8788
 ```
+
+The Worker gets its [secrets](apps/worker/.env.schema) from Infisical, using a login in the maintainer's macOS Keychain. Without that login, set `NO_INFISICAL=true`; photo reading and search then need your own `ZEROROUTER_API_KEY`. Delete any old `apps/worker/.dev.vars`: it replaces these values.
 
 Open [http://localhost:8788](http://localhost:8788). Real sign-in does not work over local HTTP; the tests use a fake sign-in service.
 

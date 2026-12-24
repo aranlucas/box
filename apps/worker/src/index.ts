@@ -20,6 +20,7 @@ import {
 import { userFromRequest } from './auth/session.ts';
 import { canAccessHouse, enterHouse, houseRoutes, requireHouse, type HouseEnv } from './houses.ts';
 import { printingRoutes } from './printing.ts';
+import { MODEL } from './provider.ts';
 import { searchBoxes } from './search.ts';
 import { matchSpiceFont } from './spice.ts';
 import { allow, body, safeReturnPath } from './util.ts';
@@ -148,7 +149,7 @@ async function storeAndExtract(
 ): Promise<Extraction | undefined> {
   const extraction = extractContents({
     apiKey: env.ZEROROUTER_API_KEY,
-    model: env.ZEROROUTER_MODEL,
+    model: MODEL,
     image: photo.bytes,
     mediaType: photo.type,
     existingItems,
@@ -231,7 +232,7 @@ api.post('/spice-labels/match', requireHouse, async (c) => {
   try {
     const match = await matchSpiceFont({
       apiKey: env.ZEROROUTER_API_KEY,
-      model: env.ZEROROUTER_MODEL,
+      model: MODEL,
       image: photo.bytes,
       mediaType: photo.type,
     });
