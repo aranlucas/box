@@ -131,7 +131,7 @@ export const api = {
     ).then((r) => r.box),
   deleteBox: (id: string) => request(`/boxes/${id}`, { method: 'DELETE' }),
 
-  /** Which typeface a photographed spice label is set in. The photo is not kept. */
+  /** Which typeface a photographed spice label is set in. Only the AI gateway keeps the photo, in its request traces. */
   matchSpiceFont: (houseId: string, photo: FormDataPhoto) =>
     request<{ match: SpiceMatch }>('/spice-labels/match', inHouse(houseId, photoForm(photo))).then(
       (r) => r.match,
