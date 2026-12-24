@@ -22,7 +22,8 @@ type Glyph = {
 };
 export type OutlineFont = {
   unitsPerEm: number;
-  glyphs: Map<string, Glyph>;
+  /** Undefined for a character the font cannot draw. */
+  glyph: (ch: string) => Glyph | undefined;
   kerning: Map<string, number>;
 };
 
@@ -55,9 +56,9 @@ function parsePath(path: string): Contour[] {
         controls.push([x + (n[i] ?? 0), y + (n[i + 1] ?? 0)]);
       }
       const end = controls.pop() ?? [x, y];
-      const start: Point = [x, y];
+      const curve: Point[] = [[x, y], ...controls, end];
       for (let step = 1; step <= FLATTEN_STEPS; step++) {
-        contour.push(bezier([start, ...controls, end], step / FLATTEN_STEPS));
+        contour.push(bezier(curve, step / FLATTEN_STEPS));
       }
       [x, y] = end;
     } else if (contour.length > 0) {
@@ -71,43 +72,52 @@ function parsePath(path: string): Contour[] {
   return contours;
 }
 
-const lerp = ([ax, ay]: Point, [bx, by]: Point, t: number): Point => [
-  ax + (bx - ax) * t,
-  ay + (by - ay) * t,
-];
-
 /** A point on the Bézier curve through `points` (any degree), by de Casteljau. */
 function bezier(points: Point[], t: number): Point {
-  const [first, ...rest] = points;
-  if (!first) {
-    return [0, 0];
+  const xs = points.map(([x]) => x);
+  const ys = points.map(([, y]) => y);
+  for (let last = points.length - 1; last > 0; last--) {
+    for (let i = 0; i < last; i++) {
+      const x = xs[i] ?? 0;
+      const y = ys[i] ?? 0;
+      xs[i] = x + ((xs[i + 1] ?? x) - x) * t;
+      ys[i] = y + ((ys[i + 1] ?? y) - y) * t;
+    }
   }
-  if (rest.length === 0) {
-    return first;
-  }
-  return bezier(
-    rest.map((point, i) => lerp(points[i] ?? point, point, t)),
-    t,
-  );
+  return [xs[0] ?? 0, ys[0] ?? 0];
 }
 
+function parseGlyph([advance, path]: [advance: number, path: string]): Glyph {
+  const contours = parsePath(path);
+  const points = contours.flat();
+  const xs = points.map(([x]) => x);
+  const ys = points.map(([, y]) => y);
+  return {
+    advance,
+    contours,
+    xMin: Math.min(...xs),
+    xMax: Math.max(...xs),
+    yMin: Math.min(...ys),
+    yMax: Math.max(...ys),
+  };
+}
+
+/** Outlines are parsed the first time a character is used: a label needs a dozen, not the whole font. */
 export function loadOutlineFont(data: OutlineFontData): OutlineFont {
-  const glyphs = new Map<string, Glyph>();
-  for (const [ch, [advance, path]] of Object.entries(data.glyphs)) {
-    const contours = parsePath(path);
-    const points = contours.flat();
-    const xs = points.map(([x]) => x);
-    const ys = points.map(([, y]) => y);
-    glyphs.set(ch, {
-      advance,
-      contours,
-      xMin: Math.min(...xs),
-      xMax: Math.max(...xs),
-      yMin: Math.min(...ys),
-      yMax: Math.max(...ys),
-    });
-  }
-  return { unitsPerEm: data.unitsPerEm, glyphs, kerning: new Map(Object.entries(data.kerning)) };
+  const parsed = new Map<string, Glyph>();
+  return {
+    unitsPerEm: data.unitsPerEm,
+    kerning: new Map(Object.entries(data.kerning)),
+    glyph(ch) {
+      let glyph = parsed.get(ch);
+      const source = glyph ? undefined : data.glyphs[ch];
+      if (source) {
+        glyph = parseGlyph(source);
+        parsed.set(ch, glyph);
+      }
+      return glyph;
+    },
+  };
 }
 
 /** Characters the font can draw: diacritics stripped, anything else outside it becomes "?". */
@@ -117,7 +127,7 @@ export function fitToFont(font: OutlineFont, text: string): string {
     .replaceAll(/[\u0300-\u036F]/g, '')
     .replaceAll(/\s+/g, ' ')
     .trim();
-  return Array.from(plain, (ch) => (font.glyphs.has(ch) ? ch : '?')).join('');
+  return Array.from(plain, (ch) => (font.glyph(ch) ? ch : '?')).join('');
 }
 
 /**
@@ -130,7 +140,7 @@ export function measureLine(font: OutlineFont, text: string) {
   const ink = { xMin: Infinity, xMax: -Infinity, yMin: Infinity, yMax: -Infinity };
   const chars = Array.from(text);
   for (const [i, ch] of chars.entries()) {
-    const glyph = font.glyphs.get(ch);
+    const glyph = font.glyph(ch);
     if (!glyph) {
       continue;
     }
@@ -149,36 +159,27 @@ export function measureLine(font: OutlineFont, text: string) {
 /** Sub-samples per dot along each axis; a dot is inked when at least half its samples are inside. */
 const SS = 4;
 
-type Edge = { x0: number; y0: number; x1: number; y1: number; dir: 1 | -1 };
+type Crossing = { x: number; dir: 1 | -1 };
 
 /**
  * Add one sub-scanline's samples to `coverage` (one counter per dot): every sub-sample column whose
- * centre lies inside the outline at height `sy`, by the nonzero winding rule.
+ * centre lies inside the outline, by the nonzero winding rule.
  */
-function coverScanline(coverage: Uint8Array, edges: Edge[], sy: number) {
-  // Crossings in x order; insertion keeps it simple, and a line has only a few dozen.
-  const crossings: { x: number; dir: 1 | -1 }[] = [];
-  for (const e of edges) {
-    if (e.y0 <= sy && sy < e.y1) {
-      const x = e.x0 + ((sy - e.y0) / (e.y1 - e.y0)) * (e.x1 - e.x0);
-      const at = crossings.findIndex((c) => c.x > x);
-      crossings.splice(at === -1 ? crossings.length : at, 0, { x, dir: e.dir });
-    }
-  }
+function coverScanline(coverage: Uint8Array, crossings: Crossing[]) {
+  crossings.sort((a, b) => a.x - b.x);
   const limit = coverage.length * SS;
   let winding = 0;
-  for (const [k, crossing] of crossings.entries()) {
-    winding += crossing.dir;
-    const next = crossings[k + 1];
-    if (winding === 0 || !next) {
-      continue;
+  let start = 0;
+  for (const { x, dir } of crossings) {
+    if (winding !== 0) {
+      const to = Math.min(limit, Math.ceil(x * SS - 0.5));
+      for (let col = Math.max(0, Math.ceil(start * SS - 0.5)); col < to; col++) {
+        const dot = Math.floor(col / SS);
+        coverage[dot] = (coverage[dot] ?? 0) + 1;
+      }
     }
-    const from = Math.max(0, Math.ceil(crossing.x * SS - 0.5));
-    const to = Math.min(limit, Math.ceil(next.x * SS - 0.5));
-    for (let col = from; col < to; col++) {
-      const dot = Math.floor(col / SS);
-      coverage[dot] = (coverage[dot] ?? 0) + 1;
-    }
+    winding += dir;
+    start = x;
   }
 }
 
@@ -195,43 +196,46 @@ export function drawOutlineText(
   size: number,
 ): void {
   const scale = size / font.unitsPerEm;
-  // Every edge of every glyph in device coordinates (y down), with its winding direction.
-  const edges: Edge[] = [];
+  // Where the outlines cross each sub-scanline of the bitmap, in device coordinates (y down). Each
+  // edge visits only the few sub-scanlines it spans, so the cost follows the ink, not edges × height.
+  const scanlines: (Crossing[] | undefined)[] = [];
+  const addEdge = (x0: number, y0: number, x1: number, y1: number, dir: 1 | -1) => {
+    const end = Math.min(b.height * SS, Math.ceil(y1 * SS - 0.5));
+    for (let line = Math.max(0, Math.ceil(y0 * SS - 0.5)); line < end; line++) {
+      const sy = (line + 0.5) / SS;
+      (scanlines[line] ??= []).push({ x: x0 + ((sy - y0) / (y1 - y0)) * (x1 - x0), dir });
+    }
+  };
   let pen = 0;
   const chars = Array.from(text);
   for (const [i, ch] of chars.entries()) {
-    const glyph = font.glyphs.get(ch);
+    const glyph = font.glyph(ch);
     if (!glyph) {
       continue;
     }
     for (const contour of glyph.contours) {
       for (const [j, [ax, ay]] of contour.entries()) {
         const [bx, by] = contour[(j + 1) % contour.length] ?? [ax, ay];
-        const p0 = { x: x + (pen + ax) * scale, y: baseline - ay * scale };
-        const p1 = { x: x + (pen + bx) * scale, y: baseline - by * scale };
-        if (p0.y === p1.y) {
-          continue;
+        const x0 = x + (pen + ax) * scale;
+        const y0 = baseline - ay * scale;
+        const x1 = x + (pen + bx) * scale;
+        const y1 = baseline - by * scale;
+        // A horizontal edge spans no sub-scanline either way.
+        if (y0 < y1) {
+          addEdge(x0, y0, x1, y1, 1);
+        } else {
+          addEdge(x1, y1, x0, y0, -1);
         }
-        edges.push(
-          p0.y < p1.y
-            ? { x0: p0.x, y0: p0.y, x1: p1.x, y1: p1.y, dir: 1 }
-            : { x0: p1.x, y0: p1.y, x1: p0.x, y1: p0.y, dir: -1 },
-        );
       }
     }
     pen += glyph.advance + (font.kerning.get(ch + (chars[i + 1] ?? '')) ?? 0);
   }
-  if (edges.length === 0) {
-    return;
-  }
 
-  const top = Math.max(0, Math.floor(Math.min(...edges.map((e) => e.y0))));
-  const bottom = Math.min(b.height, Math.ceil(Math.max(...edges.map((e) => e.y1))));
   const coverage = new Uint8Array(b.width);
-  for (let row = top; row < bottom; row++) {
+  for (let row = 0; row * SS < scanlines.length; row++) {
     coverage.fill(0);
     for (let sub = 0; sub < SS; sub++) {
-      coverScanline(coverage, edges, row + (sub + 0.5) / SS);
+      coverScanline(coverage, scanlines[row * SS + sub] ?? []);
     }
     for (let col = 0; col < b.width; col++) {
       if ((coverage[col] ?? 0) * 2 >= SS * SS) {
