@@ -147,8 +147,8 @@ async function storeAndExtract(
   existingItems?: string[],
 ): Promise<Extraction | undefined> {
   const extraction = extractContents({
-    apiKey: env.OPENAI_API_KEY,
-    model: env.OPENAI_MODEL,
+    apiKey: env.ZEROROUTER_API_KEY,
+    model: env.ZEROROUTER_MODEL,
     image: photo.bytes,
     mediaType: photo.type,
     existingItems,
@@ -230,8 +230,8 @@ api.post('/spice-labels/match', requireHouse, async (c) => {
   const photo = await readPhoto(c);
   try {
     const match = await matchSpiceFont({
-      apiKey: env.OPENAI_API_KEY,
-      model: env.OPENAI_MODEL,
+      apiKey: env.ZEROROUTER_API_KEY,
+      model: env.ZEROROUTER_MODEL,
       image: photo.bytes,
       mediaType: photo.type,
     });
@@ -248,7 +248,7 @@ api.post('/spice-labels/match', requireHouse, async (c) => {
 api.get('/boxes', requireHouse, async (c) => {
   const boxes = await searchBoxes(
     env.DB,
-    env.OPENAI_API_KEY,
+    env.ZEROROUTER_API_KEY,
     c.var.houseId,
     c.req.query('q')?.trim() ?? '',
   );

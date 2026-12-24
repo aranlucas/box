@@ -7,8 +7,8 @@ import { matchSpiceFont } from '../src/spice.ts';
 
 vi.mock('cloudflare:workers', () => ({
   env: {
-    OPENAI_API_KEY: 'dummy',
-    OPENAI_MODEL: 'test-model',
+    ZEROROUTER_API_KEY: 'dummy',
+    ZEROROUTER_MODEL: 'test-model',
     PHOTOS: { put: vi.fn() },
     DB: {
       batch: vi.fn(),
@@ -67,7 +67,9 @@ test('sends image data and parses structured box and spice results', async () =>
   });
   expect(await matchSpiceFont(photo)).toEqual({ ...spice, name: 'CUMIN' });
   expect(send).toHaveBeenCalledTimes(2);
-  for (const [, init] of send.mock.calls) {
+  for (const [url, init] of send.mock.calls) {
+    expect(url).toBe('https://zerorouter.fly.dev/v1/responses');
+    expect(new Headers(init?.headers).get('x-zerorouter-omit-trace')).toBe('1');
     expect(init?.body).toContain('data:image/jpeg;base64,/9j/Kg==');
     expect(init?.body).toContain('"type":"input_image"');
   }
