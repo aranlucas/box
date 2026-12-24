@@ -225,7 +225,7 @@ api.post('/boxes/:id/photos', requireBoxAccess, async (c) => {
 });
 
 // Match a photographed spice label to a typeface, for printing more labels in the same style.
-// The photo is not kept. House members only: it spends the AI budget.
+// Only ZeroRouter keeps the photo, in its request traces. House members only: it spends the AI budget.
 api.post('/spice-labels/match', requireHouse, async (c) => {
   const photo = await readPhoto(c);
   try {

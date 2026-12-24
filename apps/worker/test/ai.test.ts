@@ -69,7 +69,7 @@ test('sends image data and parses structured box and spice results', async () =>
   expect(send).toHaveBeenCalledTimes(2);
   for (const [url, init] of send.mock.calls) {
     expect(url).toBe('https://zerorouter.fly.dev/v1/responses');
-    expect(new Headers(init?.headers).get('x-zerorouter-omit-trace')).toBe('1');
+    expect(new Headers(init?.headers).has('x-zerorouter-omit-trace')).toBe(false);
     expect(init?.body).toContain('data:image/jpeg;base64,/9j/Kg==');
     expect(init?.body).toContain('"type":"input_image"');
   }
