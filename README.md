@@ -25,7 +25,7 @@ Box turns a photo of an open moving box into a searchable inventory and a printa
 
 One device can share the printer with the whole house, including iPhones running Box in Safari. Leave Box open on the connected device while it shares. Other members can choose **Print label via** that device.
 
-Creating, searching, editing, and printing require house membership. Public box links no longer grant access. Printed box and bag QR codes keep their URLs. Sign in with shared Auth to return to the scanned label. Only house members can read the contents, notes or photos, including direct photo URLs. Anyone with a shared Auth account can sign in, but sees no house until a house owner invites them. To add a reader, the operator provisions them in the auth repo with `pnpm run create-user user@example.test "Name"`, then a house owner invites them. Search ranks keyword matches first and uses OpenAI embeddings for related results. Box sends search queries, titles, rooms, and item names to OpenAI for semantic search and caches the box embeddings in D1.
+Creating, searching, editing, and printing require house membership. Public box links no longer grant access. Printed box and bag QR codes keep their URLs. Sign in with shared Auth to return to the scanned label. Only house members can read the contents, notes or photos, including direct photo URLs. Anyone with a shared Auth account can sign in, but sees no house until a house owner invites them. To add a reader, the operator provisions them in the auth repo with `pnpm run create-user user@example.test "Name"`, then a house owner invites them. Search ranks keyword matches first and uses embeddings from [ZeroRouter](https://zerorouter.fly.dev) for related results. Box sends search queries, titles, rooms, and item names to ZeroRouter for semantic search and caches the box embeddings in D1.
 
 ## Configure sign-in
 
@@ -75,12 +75,12 @@ The native app defaults to `https://bx.aranlucas.workers.dev`. Set `EXPO_PUBLIC_
 
 ## Project layout
 
-| Path                               | Responsibility                                                                                         |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| [`apps/app`](apps/app)             | Expo Router screens, box photos, and Bluetooth printing on Android and the web                         |
-| [`apps/worker`](apps/worker)       | Hono API on Cloudflare Workers, with D1 for inventory, R2 for photos, and the Vercel AI SDK for OpenAI |
-| [`packages/api`](packages/api)     | Shared API types                                                                                       |
-| [`packages/label`](packages/label) | QR layout, bitmap font, D30 raster encoding, and Web Bluetooth transport                               |
+| Path                               | Responsibility                                                                                             |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| [`apps/app`](apps/app)             | Expo Router screens, box photos, and Bluetooth printing on Android and the web                             |
+| [`apps/worker`](apps/worker)       | Hono API on Cloudflare Workers, with D1 for inventory, R2 for photos, and the Vercel AI SDK for ZeroRouter |
+| [`packages/api`](packages/api)     | Shared API types                                                                                           |
+| [`packages/label`](packages/label) | QR layout, bitmap font, D30 raster encoding, and Web Bluetooth transport                                   |
 
 See the [D30 protocol notes](docs/superpowers/specs/2026-11-18-moving-box-tracker-design.md) for the printer commands and label geometry.
 
@@ -126,7 +126,7 @@ A single deployment can briefly mix HTML and asset requests across versions whil
 
 Treat these as two separate deployments. The default Workers Builds command runs a single deployment per push, so run the staged releases separately from automatic builds.
 
-For your own deployment, create a D1 database and R2 bucket. Update [`cloudflare.config.ts`](apps/worker/cloudflare.config.ts) with your Worker and bindings, and point the migration scripts at your D1 database. Set your public origin in the Worker and native app, configure the OIDC issuer and callback, and provision the Worker secrets `AUTH_CLIENT_ID`, `AUTH_CLIENT_SECRET`, `BETTER_AUTH_SECRET` and `OPENAI_API_KEY`.
+For your own deployment, create a D1 database and R2 bucket. Update [`cloudflare.config.ts`](apps/worker/cloudflare.config.ts) with your Worker and bindings, and point the migration scripts at your D1 database. Set your public origin in the Worker and native app, configure the OIDC issuer and callback, and provision the Worker secrets `AUTH_CLIENT_ID`, `AUTH_CLIENT_SECRET`, `BETTER_AUTH_SECRET` and `ZEROROUTER_API_KEY`.
 
 After the first sign-in, seed the first owner in D1 by inserting a row into `members` with `house_id='HOME0000'`, the signed-in account’s `users.id` as `user_id`, `role='owner'`, and the current Unix time in milliseconds as `created_at`.
 
