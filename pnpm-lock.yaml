@@ -251,17 +251,17 @@ importers:
         specifier: 2.3.3
         version: 2.3.3(@babel/runtime@7.29.14)(react-native@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.1(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.0)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)
       '@tanstack/db':
-        specifier: 1.0.0-rc.1.5
-        version: 1.0.0-rc.1.5(typescript@6.0.3)
+        specifier: 1.0.0-rc.1.10
+        version: 1.0.0-rc.1.10(typescript@6.0.3)
       '@tanstack/query-core':
         specifier: 5.108.9
         version: 5.108.9
       '@tanstack/query-db-collection':
-        specifier: 1.5.3
-        version: 1.5.3(@tanstack/db@1.0.0-rc.1.5(typescript@6.0.3))(@tanstack/query-core@5.108.9)(typescript@6.0.3)
+        specifier: 1.5.5
+        version: 1.5.5(@tanstack/db@1.0.0-rc.1.10(typescript@6.0.3))(@tanstack/query-core@5.108.9)(typescript@6.0.3)
       '@tanstack/react-db':
-        specifier: 1.0.0-rc.1.5
-        version: 1.0.0-rc.1.5(react@19.3.0)(typescript@6.0.3)
+        specifier: 1.0.0-rc.1.10
+        version: 1.0.0-rc.1.10(react@19.3.0)(typescript@6.0.3)
       '@tanstack/react-query':
         specifier: 5.108.9
         version: 5.108.9(@types/react@19.3.0)(react@19.3.0)
@@ -436,8 +436,8 @@ importers:
   packages/label:
     dependencies:
       qrcode-generator:
-        specifier: 1.4.4
-        version: 1.4.4
+        specifier: 2.0.4
+        version: 2.0.4
     devDependencies:
       opentype.js:
         specifier: ^2.0.2
@@ -2335,15 +2335,21 @@ packages:
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
 
-  '@tanstack/db-ivm@1.0.0-rc.1.3':
-    resolution: {integrity: sha512-4LhRE/6nypOURscUzRyjqffaANVBK8TDv/011cLz79NMxNpZuNgjzwV3s9Z+Rb1d4je+ooRBfPt8hPmGp6dPMw==}
+  '@tanstack/db-ivm@1.0.0-rc.1.7':
+    resolution: {integrity: sha512-zkCAJirgTy+EU/VFtrtxEDb3u0D9iHDiGpIKq1jr3PPRafUlqESzJpTBTvbXuey6gGDUSSxlm4vhrOqfXhbosQ==}
     peerDependencies:
       typescript: '>=4.7'
+    peerDependenciesMeta:
+      typescript:
+        optional: true
 
-  '@tanstack/db@1.0.0-rc.1.5':
-    resolution: {integrity: sha512-Cpbrc7e1ZcM5j+l/hltVB4IuA6P2i1Py7WRqUsbb0Whof/eylpEfJzx0wgw/2PiOF+s3wJlIXArmghe/zjZR/g==}
+  '@tanstack/db@1.0.0-rc.1.10':
+    resolution: {integrity: sha512-rUBQ0PhbZo5DeLLmxq4D3ObDpdaZLBLYXNQw2TYQtMhqZ3vENYZlhvDgRCbSuIoHKtANR06wprUN167LOcRzsQ==}
     peerDependencies:
       typescript: '>=4.7'
+    peerDependenciesMeta:
+      typescript:
+        optional: true
 
   '@tanstack/pacer-lite@0.3.0':
     resolution: {integrity: sha512-+YeHKWX5Zd1Irga2smwAolGtzOcf8VVYhM2QI5XEA5TN58iKKufTjhvrbTCEgLLglR1ynHMGVT/l4m5PkwOdaw==}
@@ -2352,8 +2358,8 @@ packages:
   '@tanstack/query-core@5.108.9':
     resolution: {integrity: sha512-ymbA7PTXmWQPAxCnw6FyOzsQuUQih6RbA0SE3hUIVitjIbgR0uni2RBg/hmCs5TiPJlQTidtDfwK6DRUrb7zRw==}
 
-  '@tanstack/query-db-collection@1.5.3':
-    resolution: {integrity: sha512-WhNYXDJwaQ/tMTlQoVYJTf9l90gA5ePO7rtC5aC7gRFGjtNHY4tEamTShRJ4lxRLY2wPGaeOuk2pbKru/3xaNA==}
+  '@tanstack/query-db-collection@1.5.5':
+    resolution: {integrity: sha512-JzJrJbBPP9zUtfAQncGZcE1bsvn1BnBoqJ+MQ5TPU70WudJ69X/wr0DQXhkA2fcIY7XHagaCxN5FjCdf7E3yTA==}
     peerDependencies:
       '@tanstack/db': ^1.0.0-rc.0
       '@tanstack/query-core': ^5.90.15
@@ -2362,8 +2368,8 @@ packages:
       typescript:
         optional: true
 
-  '@tanstack/react-db@1.0.0-rc.1.5':
-    resolution: {integrity: sha512-6IDdNA8iNYtEAfbFkI/32gKC2INlV6b17CweaDpyfLdkQ+LyX/qWxDFBL6rKsS29crkAitepPkG3zXDHZpFBEw==}
+  '@tanstack/react-db@1.0.0-rc.1.10':
+    resolution: {integrity: sha512-gEa3ug161kc84OZwHYXTLd3NqwunsqKlOhy+QXZiTb2UFbIsbh3HOx2TZrK1mdhdOJepjWD0cA4/7DCNx8BqqQ==}
     peerDependencies:
       react: '>=18.0.0'
 
@@ -3926,10 +3932,6 @@ packages:
     resolution: {integrity: sha512-dKx12eRCVIzqCxFGplyFKJMPvLEWgmNtUrpTiJIR5u97zEhRG8ySrtboPHZXx7daLxQVrl643cTzbab2tkQjxg==}
     engines: {node: '>= 0.4'}
 
-  fractional-indexing@3.4.0:
-    resolution: {integrity: sha512-8J3glhz2rrpKG6KmI7wmJo3zH1VjeOpN+vTJSw1fOyO+Viqq3zX6/5NGh6oaZB2qIAYdOYuu5Dz9xp4faOO0Pg==}
-    engines: {node: ^14.13.1 || >=16.0.0}
-
   fresh@0.5.2:
     resolution: {integrity: sha512-zJ2mQYM18rEFOudeV4GShTGIQ7RbzA7ozbU9I/XBpm7kqgMywgmylMwXHxZJmkVoYkna9d2pVXVXPdYTP9ej8Q==}
     engines: {node: '>= 0.6'}
@@ -4963,8 +4965,8 @@ packages:
     resolution: {integrity: sha512-vYt7UD1U9Wg6138shLtLOvdAu+8DsC/ilFtEVHcH+wydcSpNE20AfSOduf6MkRFahL5FY7X1oU7nKVZFtfq8Fg==}
     engines: {node: '>=6'}
 
-  qrcode-generator@1.4.4:
-    resolution: {integrity: sha512-HM7yY8O2ilqhmULxGMpcHSF1EhJJ9yBj8gvDEuZ6M+KGJ0YY2hKpnXvRD+hZPLrDVck3ExIGhmPtSdcjC+guuw==}
+  qrcode-generator@2.0.4:
+    resolution: {integrity: sha512-mZSiP6RnbHl4xL2Ap5HfkjLnmxfKcPWpWe/c+5XxCuetEenqmNFf1FH/ftXPCtFG5/TDobjsjz6sSNL0Sr8Z9g==}
 
   range-parser@1.2.1:
     resolution: {integrity: sha512-Hrgsx+orqoygnmhFbKaHE6c296J+HTAQXoxEF6gNupROmmGJRoyzfG3ccAveqCBrwr/2yxQ5BVd/GTl5agOwSg==}
@@ -7777,33 +7779,33 @@ snapshots:
 
   '@standard-schema/spec@1.1.0': {}
 
-  '@tanstack/db-ivm@1.0.0-rc.1.3(typescript@6.0.3)':
-    dependencies:
-      fractional-indexing: 3.4.0
+  '@tanstack/db-ivm@1.0.0-rc.1.7(typescript@6.0.3)':
+    optionalDependencies:
       typescript: 6.0.3
 
-  '@tanstack/db@1.0.0-rc.1.5(typescript@6.0.3)':
+  '@tanstack/db@1.0.0-rc.1.10(typescript@6.0.3)':
     dependencies:
       '@standard-schema/spec': 1.1.0
-      '@tanstack/db-ivm': 1.0.0-rc.1.3(typescript@6.0.3)
+      '@tanstack/db-ivm': 1.0.0-rc.1.7(typescript@6.0.3)
       '@tanstack/pacer-lite': 0.3.0
+    optionalDependencies:
       typescript: 6.0.3
 
   '@tanstack/pacer-lite@0.3.0': {}
 
   '@tanstack/query-core@5.108.9': {}
 
-  '@tanstack/query-db-collection@1.5.3(@tanstack/db@1.0.0-rc.1.5(typescript@6.0.3))(@tanstack/query-core@5.108.9)(typescript@6.0.3)':
+  '@tanstack/query-db-collection@1.5.5(@tanstack/db@1.0.0-rc.1.10(typescript@6.0.3))(@tanstack/query-core@5.108.9)(typescript@6.0.3)':
     dependencies:
       '@standard-schema/spec': 1.1.0
-      '@tanstack/db': 1.0.0-rc.1.5(typescript@6.0.3)
+      '@tanstack/db': 1.0.0-rc.1.10(typescript@6.0.3)
       '@tanstack/query-core': 5.108.9
     optionalDependencies:
       typescript: 6.0.3
 
-  '@tanstack/react-db@1.0.0-rc.1.5(react@19.3.0)(typescript@6.0.3)':
+  '@tanstack/react-db@1.0.0-rc.1.10(react@19.3.0)(typescript@6.0.3)':
     dependencies:
-      '@tanstack/db': 1.0.0-rc.1.5(typescript@6.0.3)
+      '@tanstack/db': 1.0.0-rc.1.10(typescript@6.0.3)
       react: 19.3.0
     transitivePeerDependencies:
       - typescript
@@ -9361,8 +9363,6 @@ snapshots:
     dependencies:
       is-callable: 1.2.7
 
-  fractional-indexing@3.4.0: {}
-
   fresh@0.5.2: {}
 
   fsevents@2.3.3:
@@ -10574,7 +10574,7 @@ snapshots:
 
   punycode@2.3.1: {}
 
-  qrcode-generator@1.4.4: {}
+  qrcode-generator@2.0.4: {}
 
   range-parser@1.2.1: {}
 

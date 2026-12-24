@@ -1,4 +1,4 @@
-import qrcode from 'qrcode-generator';
+import createQrCode from 'qrcode-generator';
 import {
   createBitmap,
   drawText,
@@ -98,11 +98,11 @@ const ALNUM = /^[0-9A-Z $%*+\-./:]*$/;
 function makeQr(url: string) {
   const data = url.toUpperCase();
   const mode = ALNUM.test(data) ? 'Alphanumeric' : 'Byte';
-  let best: { q: ReturnType<typeof qrcode>; cell: number } | undefined;
+  let best: { q: ReturnType<typeof createQrCode>; cell: number } | undefined;
 
   // Keep modules as large as possible. Increase correction while the same dot size still fits.
   for (const ec of ['L', 'M', 'Q', 'H'] as const) {
-    const q = qrcode(0, ec);
+    const q = createQrCode(0, ec);
     q.addData(data, mode);
     q.make();
     const modulesWithQuietZone = q.getModuleCount() + 2 * QR_QUIET_MODULES;
