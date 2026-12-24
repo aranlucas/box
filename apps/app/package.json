@@ -6,7 +6,7 @@
     "@box/api": "workspace:*",
     "@box/label": "workspace:*",
     "@expo/ui": "~58.2.1",
-    "@legendapp/list": "3.7.3",
+    "@legendapp/list": "3.10.0",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@shopify/flash-list": "2.3.3",
     "@tanstack/db": "1.0.0-rc.1.5",
