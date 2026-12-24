@@ -95,10 +95,29 @@ export function titleLayout(title: string): TitleLayout {
 
 const ALNUM = /^[0-9A-Z $%*+\-./:]*$/;
 
-function makeQr(url: string) {
+type Qr = { q: ReturnType<typeof createQrCode>; cell: number };
+
+/** Enough for a box and all 26 of its bags. */
+const MAX_QRS = 32;
+const qrs = new Map<string, Qr>();
+
+/** A label's QR code is most of its drawing time and stays the same while its title is edited. */
+function qrFor(url: string): Qr {
+  let qr = qrs.get(url);
+  if (!qr) {
+    qr = makeQr(url);
+    qrs.set(url, qr);
+    if (qrs.size > MAX_QRS) {
+      qrs.delete(qrs.keys().next().value ?? url);
+    }
+  }
+  return qr;
+}
+
+function makeQr(url: string): Qr {
   const data = url.toUpperCase();
   const mode = ALNUM.test(data) ? 'Alphanumeric' : 'Byte';
-  let best: { q: ReturnType<typeof createQrCode>; cell: number } | undefined;
+  let best: Qr | undefined;
 
   // Keep modules as large as possible. Increase correction while the same dot size still fits.
   for (const ec of ['L', 'M', 'Q', 'H'] as const) {
@@ -120,7 +139,7 @@ function makeQr(url: string) {
 }
 
 export function drawQr(b: Bitmap, url: string): void {
-  const { q, cell } = makeQr(url);
+  const { q, cell } = qrFor(url);
   const n = q.getModuleCount();
   const size = n * cell;
   const x0 = Math.floor((QR_AREA - size) / 2);
