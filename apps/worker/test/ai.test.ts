@@ -8,7 +8,6 @@ import { matchSpiceFont } from '../src/spice.ts';
 vi.mock('cloudflare:workers', () => ({
   env: {
     ZEROROUTER_API_KEY: 'dummy',
-    ZEROROUTER_MODEL: 'test-model',
     PHOTOS: { put: vi.fn() },
     DB: {
       batch: vi.fn(),

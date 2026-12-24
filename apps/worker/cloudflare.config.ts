@@ -19,7 +19,6 @@ export default defineConfig({
       ASSETS: bindings.assets(),
       DB: bindings.d1({ id: '52c32efc-6ee3-48d8-8b4e-f41ad071a511', name: 'moving-boxes' }),
       PHOTOS: bindings.r2({ name: 'moving-box-photos' }),
-      ZEROROUTER_MODEL: bindings.text('auto'),
       ZEROROUTER_API_KEY: bindings.secret(),
       AUTH_CLIENT_ID: bindings.secret(),
       AUTH_CLIENT_SECRET: bindings.secret(),
