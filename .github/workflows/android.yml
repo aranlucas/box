@@ -36,11 +36,44 @@ jobs:
           cache: true
           save-cache: false
           require-lockfile: true
+      # Release builds pass a tag in `ref` and always compile from scratch.
+      # Gradle's build cache does not cover the C++ libraries, which otherwise recompile on every run.
+      - name: Restore compiled C++
+        id: ccache
+        if: ${{ inputs.ref == '' }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-box-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: ccache-box-${{ runner.os }}-
+      - name: Compile C++ through ccache
+        if: ${{ inputs.ref == '' }}
+        run: |
+          sudo apt-get install -y --no-install-recommends ccache
+          {
+            echo CMAKE_C_COMPILER_LAUNCHER=ccache
+            echo CMAKE_CXX_COMPILER_LAUNCHER=ccache
+            echo CCACHE_DIR="$HOME/.cache/ccache"
+            echo CCACHE_BASEDIR="$GITHUB_WORKSPACE"
+            echo CCACHE_COMPILERCHECK=content
+            echo CCACHE_MAXSIZE=500M
+            # Checkouts reset file times, and React Native uses precompiled headers.
+            echo CCACHE_SLOPPINESS=include_file_mtime,include_file_ctime,pch_defines,time_macros
+          } >> "$GITHUB_ENV"
       - name: Build APK
-        run: pnpm --filter @box/app build:android
+        run: pnpm --filter @box/app build:android ${{ inputs.ref == '' && '--build-cache' || '' }}
         env:
           # Gradle project property: phones only, as in earlier releases.
           ORG_GRADLE_PROJECT_reactNativeArchitectures: arm64-v8a
+      - name: Show C++ cache use
+        if: ${{ inputs.ref == '' }}
+        run: ccache --show-stats
+      - name: Save compiled C++
+        if: ${{ inputs.ref == '' && github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
       - name: Name APK
         run: mv apps/app/android/app/build/outputs/apk/release/app-release.apk "$APK_NAME"
         env:
