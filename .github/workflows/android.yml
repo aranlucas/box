@@ -60,6 +60,11 @@ jobs:
             # Checkouts reset file times, and React Native uses precompiled headers.
             echo CCACHE_SLOPPINESS=include_file_mtime,include_file_ctime,pch_defines,time_macros
           } >> "$GITHUB_ENV"
+      # The Expo template caps Gradle at 2 GB, where R8 and Kotlin spend most of their time collecting garbage.
+      - name: Give Gradle the runner's memory
+        run: |
+          mkdir -p ~/.gradle
+          echo 'org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC' >> ~/.gradle/gradle.properties
       - name: Build APK
         run: pnpm --filter @box/app build:android ${{ inputs.ref == '' && '--build-cache' || '' }}
         env:
