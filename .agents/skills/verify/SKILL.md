@@ -9,10 +9,11 @@ Run serially from the root in a fresh macOS zsh with Swift. Use Node 26, the pin
 
 ## Launch
 
-Build a private copy. The native tests start their own Worker and fake issuer on ephemeral loopback ports. They apply local migrations to fresh D1, use temporary R2, seed Alice as owner and disable external AI. Each invocation owns its servers and closes them when it ends.
+Build a private copy. Set `VERIFY_EVIDENCE` to an existing parent directory outside the checkout or leave it unset. Each launch gets a new directory. The native tests start their own Worker and fake issuer on ephemeral loopback ports. They apply local migrations to fresh D1, use temporary R2, seed Alice as owner and disable external AI. Each invocation owns its servers and closes them when it ends.
 
 ```sh
-REPO=$PWD CHECKED= EVIDENCE=${VERIFY_EVIDENCE:-$(mktemp -d)}
+REPO=$PWD CHECKED= BOX_PRINT= EVIDENCE=
+EVIDENCE=$(mktemp -d "${VERIFY_EVIDENCE:-${TMPDIR:-/tmp}}/box.XXXXXXXX") && EVIDENCE=$(cd "$EVIDENCE" && pwd -P) || EVIDENCE=
 RUN=$(mktemp -d) && RUN=$(cd "$RUN" && pwd -P) || RUN=
 printf 'RUN=%q REPO=%q EVIDENCE=%q\n' "$RUN" "$REPO" "$EVIDENCE"
 BROWSERS=${PLAYWRIGHT_BROWSERS_PATH:-$HOME/Library/Caches/ms-playwright}
@@ -33,7 +34,7 @@ box_launch
 
 ## Doctor
 
-Expect versions and `ready`. After any edit clean up and relaunch. Each journey checks again before starting a server.
+Expect versions and `ready` after Chromium launches and Swift loads Core Image. After any edit clean up and relaunch. Each journey checks again before starting a server.
 
 ```sh
 box_doctor() {
@@ -42,10 +43,16 @@ box_doctor() {
     box_files | cmp - "$RUN/files" &&
     (cd "$REPO" && while IFS= read -r file; do [ -f "$file" ] && [ "$file" -ot "$RUN/built" ] && cmp -s "$file" "$RUN/app/$file" || { echo "Stale $file"; exit 1; }; done < "$RUN/files") &&
     box_iso node -v && box_iso pnpm -v && box_iso pnpm --filter @box/worker exec playwright --version &&
+    box_iso pnpm --filter @box/worker exec node --input-type=module -e 'import { chromium } from "@playwright/test"; const browser = await chromium.launch({ args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"] }); await browser.close()' &&
+    box_iso swift -e 'import CoreImage' &&
     CHECKED=$RUN && echo ready
 }
 box_drive() {
-  [ -n "$CHECKED" ] && box_doctor && box_iso env BX_SCREENSHOTS=1 pnpm --filter @box/worker exec playwright test --output="$EVIDENCE/$1" --trace=on -g "$2" > "$EVIDENCE/$1.log" 2>&1 && cat "$EVIDENCE/$1.log" && grep -q '1 passed' "$EVIDENCE/$1.log"
+  local out
+  [ -n "$CHECKED" ] && box_doctor && out=$(mktemp -d "${EVIDENCE:?}/$1.XXXXXXXX") && echo "$out" &&
+    box_iso env BX_SCREENSHOTS=1 pnpm --filter @box/worker exec playwright test --output="$out/results" --trace=on -g "$2" > "$out/run.log" 2>&1 &&
+    cat "$out/run.log" && grep -q '1 passed' "$out/run.log" || return 1
+  if [ "$1" = printing ]; then BOX_PRINT=$out; fi
 }
 box_doctor
 ```

@@ -3,7 +3,7 @@
 // BX_VERBOSE=1 shows the Worker's logs, which say why a request failed.
 import { spawn, execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { copyFileSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { writeFileSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { SignJWT, exportJWK, generateKeyPair } from 'jose';
+import { checkWorker } from './readiness.ts';
 
 const DB_ID = '52c32efc-6ee3-48d8-8b4e-f41ad071a511';
 /** Who the fake sign-in service signs a browser in as. */
@@ -18,12 +19,15 @@ export const BROWSER_USER = 'alice';
 const worker = join(import.meta.dirname, '..');
 const testVars = join(import.meta.dirname, 'dev.vars');
 const vars = readFileSync(testVars, 'utf8');
-const CLIENT_ID = /AUTH_CLIENT_ID=(.*)/.exec(vars)[1].trim();
+const CLIENT_ID = randomBytes(16).toString('hex');
 const CLIENT_SECRET = /AUTH_CLIENT_SECRET=(.*)/.exec(vars)[1].trim();
 const persist = mkdtempSync(join(tmpdir(), 'bx-local-server-'));
 // vite.config.ts makes this directory the Worker's envDir, so the test values are the only ones
 // loaded: a developer's own apps/worker/.dev.vars is neither read nor written.
-copyFileSync(testVars, join(persist, '.dev.vars'));
+writeFileSync(
+  join(persist, '.dev.vars'),
+  vars.replace(/^AUTH_CLIENT_ID=.*$/m, `AUTH_CLIENT_ID=${CLIENT_ID}`),
+);
 
 async function freePort() {
   const probe = createServer().listen(0, '127.0.0.1');
@@ -167,9 +171,10 @@ const server = spawn(
   },
 );
 const exited = once(server, 'exit');
+const alive = () => server.exitCode === null && server.signalCode === null;
 const kill = () => {
   try {
-    if (server.pid && server.exitCode === null && server.signalCode === null) {
+    if (server.pid && alive()) {
       process.kill(-server.pid);
     }
   } catch {}
@@ -197,13 +202,11 @@ export function sql(statement) {
 }
 
 export async function waitUp() {
-  for (let i = 0; i < 60 && server.exitCode === null; i++) {
-    try {
-      const r = await fetch(`${B}/api/me`);
-      if (r.status < 500) {
-        return;
-      }
-    } catch {}
+  const deadline = Date.now() + 30_000;
+  while (alive() && Date.now() < deadline) {
+    if (await checkWorker(B, discovery.authorization_endpoint, CLIENT_ID, alive)) {
+      return;
+    }
     await sleep(500);
   }
   throw new Error('dev server did not start (BX_VERBOSE=1 shows its logs)');
