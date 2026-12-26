@@ -28,7 +28,7 @@ box_drive printing 'local D30'
 box_qr() {
   [ -n "$CHECKED" ] && box_doctor || return 1
   local raster url
-  raster=$(find "$EVIDENCE/printing" -name 'raster*.png') && url=$(find "$EVIDENCE/printing" -name 'url*.txt') && [ -s "$raster" ] && [ -s "$url" ] &&
+  raster=$(find "${BOX_PRINT:?run printing first}" -name 'raster*.png') && url=$(find "${BOX_PRINT:?run printing first}" -name 'url*.txt') && [ -s "$raster" ] && [ -s "$url" ] &&
     box_iso swift -e 'import CoreImage
 import Foundation
 let input = CIImage(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))!
