@@ -29,6 +29,8 @@ const test = base.extend({
   },
 });
 
+test.use({ screenshot: process.env.BX_SCREENSHOTS ? 'on' : 'off' });
+
 test('sign in, create a box from a photo, edit it, and find the edits after a reload', async ({
   page,
 }) => {
