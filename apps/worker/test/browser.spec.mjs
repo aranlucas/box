@@ -73,3 +73,66 @@ test('an owner renames the house in settings', async ({ page }) => {
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Lake house' })).toBeVisible();
 });
+
+test('local D30 printing checks the cover and labels before sending a job', async ({ page }) => {
+  await page.addInitScript(() => {
+    globalThis.printer = { cover: 0x99, paper: 0x88, sent: [] };
+    let notify;
+    const port = {
+      addEventListener(_, listener) {
+        notify = listener;
+      },
+      removeEventListener() {
+        notify = undefined;
+      },
+      startNotifications: () => Promise.resolve(),
+      stopNotifications: () => Promise.resolve(),
+      writeValue(bytes) {
+        if (bytes.length === 3 && bytes[0] === 0x1f && bytes[1] === 0x11) {
+          const reply =
+            bytes[2] === 0x12 ? [5, globalThis.printer.cover] : [6, globalThis.printer.paper];
+          notify({ target: { value: new DataView(Uint8Array.of(0x1a, ...reply).buffer) } });
+        } else {
+          globalThis.printer.sent.push(...bytes);
+        }
+      },
+    };
+    const gatt = {
+      connected: false,
+      connect() {
+        this.connected = true;
+        return this;
+      },
+      getPrimaryService() {
+        return { getCharacteristic: () => port };
+      },
+    };
+    Object.defineProperty(globalThis.navigator, 'bluetooth', {
+      value: { requestDevice: () => ({ name: 'D30', gatt }), getDevices: () => [] },
+    });
+  });
+  await page.goto('/auth/login?return=/');
+  await page.getByRole('button', { name: 'New box' }).click();
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Choose from photos' }).click();
+  await (await chooser).setFiles(photo);
+  await expect(page.getByText('the AI couldn’t read it')).toBeVisible();
+
+  const print = page.getByRole('button', { name: 'Print label', exact: true });
+  const sent = () => page.evaluate(() => globalThis.printer.sent.length);
+  await print.click();
+  await expect.soft(page.getByText(/Close the printer cover/).first()).toBeVisible();
+  expect.soft(await sent()).toBe(0);
+  await page.evaluate(() => {
+    globalThis.printer.cover = 0x98;
+  });
+  await print.click();
+  await expect.soft(page.getByText(/out of labels/).first()).toBeVisible();
+  expect.soft(await sent()).toBe(0);
+  await page.evaluate(() => {
+    globalThis.printer.paper = 0x89;
+  });
+  await print.click();
+  await expect(page.getByText(/sent to the printer/)).toBeVisible();
+  expect(await sent()).toBe(3853);
+});
