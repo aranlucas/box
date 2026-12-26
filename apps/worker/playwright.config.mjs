@@ -12,6 +12,7 @@ export default defineConfig({
   reporter: 'list',
   use: {
     browserName: 'chromium',
+    screenshot: process.env.BX_SCREENSHOTS ? 'on' : 'off',
     trace: 'retain-on-failure',
     // Only this machine resolves, so a wrong URL can never reach the deployed app or sign-in service.
     launchOptions: { args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'] },

@@ -169,7 +169,7 @@ const server = spawn(
 const exited = once(server, 'exit');
 const kill = () => {
   try {
-    if (server.pid) {
+    if (server.pid && server.exitCode === null && server.signalCode === null) {
       process.kill(-server.pid);
     }
   } catch {}
