@@ -164,7 +164,7 @@ export async function printAnywhere(
       return printRemote(label, houseId, deviceId);
     }
   }
-  await serialized(() => printLabel(label));
+  await serialized(() => printLabel(label, { checkMedia: true }));
   return undefined;
 }
 
