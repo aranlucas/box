@@ -5,6 +5,11 @@ import type { z } from 'zod';
 /** Where this Worker is deployed; printed into invite links and the OIDC redirect URI. */
 export const PUBLIC_ORIGIN = 'https://bx.aranlucas.workers.dev';
 
+export function loginOrigin(url: string) {
+  const origin = new URL(url).origin;
+  return origin === 'https://bx.lucasarango.space' ? origin : PUBLIC_ORIGIN;
+}
+
 const b64url = (bytes: Uint8Array) =>
   btoa(String.fromCharCode(...bytes))
     .replaceAll('+', '-')

@@ -1,6 +1,15 @@
 import { expect, test, describe } from 'vitest';
 import { ISSUER } from '../src/auth/upstream-auth.ts';
-import { s256, safeReturnPath } from '../src/util.ts';
+import { loginOrigin, s256, safeReturnPath } from '../src/util.ts';
+test('only the registered web alias can change the login origin', () => {
+  expect(loginOrigin('https://bx.lucasarango.space/auth/login')).toBe(
+    'https://bx.lucasarango.space',
+  );
+  expect(loginOrigin('https://bx.lucasarango.space.example/auth/login')).toBe(
+    'https://bx.aranlucas.workers.dev',
+  );
+});
+
 describe('safeReturnPath', () => {
   test('keeps same-origin paths', () => expect(safeReturnPath('/b/X')).toBe('/b/X'));
   test('rejects protocol-relative URLs', () => expect(safeReturnPath('//evil.com')).toBe('/'));

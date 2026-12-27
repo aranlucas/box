@@ -37,7 +37,7 @@ authRoutes.get('/auth/login', async (c) => {
   // Better Auth stores callbackURL with the browser-bound state. Only native
   // requests get an absolute callback, so a web return path cannot select it.
   const callbackURL = challenge ? nativePrefix + challenge : safeReturnPath(c.req.query('return'));
-  const res = await auth(true).api.signInSocial({
+  const res = await auth(true, c.req.raw).api.signInSocial({
     body: {
       provider: PROVIDER,
       callbackURL,
@@ -60,7 +60,7 @@ authRoutes.get('/api/auth/callback/sidequest', async (c) => {
   if (!configured()) {
     return fail();
   }
-  const res = await auth(true).handler(c.req.raw);
+  const res = await auth(true, c.req.raw).handler(c.req.raw);
   const token = res.headers.get('set-auth-token');
   const location = res.headers.get('location');
   if (!token && location?.startsWith(`${nativeError}?`)) {
