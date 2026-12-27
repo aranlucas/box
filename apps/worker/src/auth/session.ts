@@ -7,20 +7,20 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { drizzle } from 'drizzle-orm/d1';
 import * as schema from './schema.ts';
 import { PROVIDER, upstream } from './upstream-auth.ts';
-import { PUBLIC_ORIGIN, randomToken } from '../util.ts';
+import { PUBLIC_ORIGIN, loginOrigin, randomToken } from '../util.ts';
 export type { User };
 
 const validSecret = (value?: string) => (value?.length ?? 0) >= 32;
 export function configured() {
   return !!(validSecret(env.BETTER_AUTH_SECRET) && env.AUTH_CLIENT_ID && env.AUTH_CLIENT_SECRET);
 }
-export function auth(signIn = false) {
+export function auth(signIn = false, request?: Request) {
   if (!configured()) {
     throw new Error('Missing Box authentication configuration');
   }
   // Session reads stay local even when discovery is unavailable.
   return betterAuth({
-    baseURL: PUBLIC_ORIGIN,
+    baseURL: request ? loginOrigin(request.url) : PUBLIC_ORIGIN,
     secret: env.BETTER_AUTH_SECRET,
     database: drizzleAdapter(drizzle(env.DB), { provider: 'sqlite', schema }),
     account: {
