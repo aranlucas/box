@@ -10,7 +10,7 @@ export const MODEL = 'auto';
 export function provider(apiKey: string) {
   return createOpenAI({
     apiKey,
-    baseURL: 'https://zerorouter.fly.dev/v1',
+    baseURL: 'https://router.lucasarango.space/v1',
     fetch: BX_OFFLINE_AI
       ? () =>
           Promise.resolve(Response.json({ error: { message: 'Offline test' } }, { status: 401 }))

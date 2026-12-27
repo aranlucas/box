@@ -67,7 +67,7 @@ test('sends image data and parses structured box and spice results', async () =>
   expect(await matchSpiceFont(photo)).toEqual({ ...spice, name: 'CUMIN' });
   expect(send).toHaveBeenCalledTimes(2);
   for (const [url, init] of send.mock.calls) {
-    expect(url).toBe('https://zerorouter.fly.dev/v1/responses');
+    expect(url).toBe('https://router.lucasarango.space/v1/responses');
     expect(new Headers(init?.headers).has('x-zerorouter-omit-trace')).toBe(false);
     expect(init?.body).toContain('data:image/jpeg;base64,/9j/Kg==');
     expect(init?.body).toContain('"type":"input_image"');

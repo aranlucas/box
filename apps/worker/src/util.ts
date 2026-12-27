@@ -2,12 +2,14 @@ import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { z } from 'zod';
 
-/** Where this Worker is deployed; printed into invite links and the OIDC redirect URI. */
+/** Native callbacks and the fallback for the original deployment. */
 export const PUBLIC_ORIGIN = 'https://bx.aranlucas.workers.dev';
+/** Shared links and browser sign-in on the custom domain. */
+export const WEB_ORIGIN = 'https://bx.lucasarango.space';
 
 export function loginOrigin(url: string) {
   const origin = new URL(url).origin;
-  return origin === 'https://bx.lucasarango.space' ? origin : PUBLIC_ORIGIN;
+  return origin === WEB_ORIGIN ? origin : PUBLIC_ORIGIN;
 }
 
 const b64url = (bytes: Uint8Array) =>

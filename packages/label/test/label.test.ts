@@ -113,6 +113,7 @@ describe('renderLabel', () => {
   });
 
   it.each([
+    ['https://bx.lucasarango.space/b/K7Q2M9P4', 2, 33],
     ['https://bx.aranlucas.workers.dev/b/K7Q2M9P4', 2, 33],
     ['https://box-inventory.example.workers.dev/b/K7Q2M9P4', 2, 37],
     ['https://bx.co/b/K7Q2M9P4', 3, 21],

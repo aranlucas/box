@@ -4,7 +4,7 @@ import { Hono, type Context } from 'hono';
 import { defineMiddleware } from 'hono/handler';
 import { z } from 'zod';
 import { userFromRequest, type User } from './auth/session.ts';
-import { allow, body, PUBLIC_ORIGIN, randomToken, sha256Hex } from './util.ts';
+import { allow, body, WEB_ORIGIN, randomToken, sha256Hex } from './util.ts';
 
 const INVITE_TTL = 7 * 24 * 60 * 60 * 1000;
 const HOUSE_NAME_MAX = 60;
@@ -189,7 +189,7 @@ houseRoutes.post('/houses/:id/invites', requireUser, async (c) => {
   )
     .bind(await sha256Hex(token), houseId, c.var.user.id, now, expiresAt)
     .run();
-  return c.json({ url: `${PUBLIC_ORIGIN}/invite/${token}`, expires_at: expiresAt });
+  return c.json({ url: `${WEB_ORIGIN}/invite/${token}`, expires_at: expiresAt });
 });
 
 houseRoutes.delete('/houses/:id/invites/:inviteId', requireUser, async (c) => {

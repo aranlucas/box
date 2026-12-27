@@ -226,7 +226,7 @@ try {
   await check('owner creates an invite link', async () => {
     const r = await call('POST', '/api/houses/HOME0000/invites', { token: A });
     assert.equal(r.status, 200, JSON.stringify(r.data));
-    assert.match(r.data.url, /^https:\/\/bx\.aranlucas\.workers\.dev\/invite\/[A-Za-z0-9_-]{20,}$/);
+    assert.match(r.data.url, /^https:\/\/bx\.lucasarango\.space\/invite\/[A-Za-z0-9_-]{20,}$/);
     invite = r.data.url.split('/invite/')[1];
   });
 

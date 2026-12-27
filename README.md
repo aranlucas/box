@@ -2,16 +2,18 @@
   <img src="apps/app/assets/images/icon.png" width="92" height="92" alt="">
   <h1>Box</h1>
   <p><strong>Photograph what you pack. Find it when you unpack.</strong></p>
-  <p><a href="https://bx.aranlucas.workers.dev">Open the web app</a> · <a href="https://github.com/aranlucas/box/releases/latest">Download for Android</a></p>
+  <p><a href="https://bx.lucasarango.space">Open the web app</a> · <a href="https://github.com/aranlucas/box/releases/latest">Download for Android</a></p>
 </div>
 
 Box turns a photo of an open moving box into a searchable inventory and a printable QR label for a **Phomemo D30**.
+
+![An open moving box packed with books, folded linens and cups.](assets/packing.jpg)
 
 <img src="assets/example-label.png" width="320" height="96" alt="Example QR label for box 14, Kitchen Glassware">
 
 - Printing needs the Android app or Chrome with Web Bluetooth. A connected device can share the printer with the house while Box stays open on it.
 - Only house members can read a box, including its photos. A house owner invites people who already have a shared Auth account; the operator creates one in the auth repo with `pnpm run create-user user@example.test "Name"`.
-- Box sends search queries, titles, rooms, and item names to [ZeroRouter](https://zerorouter.fly.dev) for semantic search.
+- Box sends search queries, titles, rooms, and item names to [ZeroRouter](https://router.lucasarango.space) for semantic search.
 
 ## Develop locally
 
@@ -37,8 +39,8 @@ For Android, run `EXPO_PUBLIC_API_URL=http://10.0.2.2:8788 pnpm --filter @box/ap
 
 ## Deploy
 
-1. Create a D1 database and R2 bucket. Update [`cloudflare.config.ts`](apps/worker/cloudflare.config.ts) with your Worker, bindings, public origin and OIDC issuer, and point the migration scripts at your database.
-2. In [Auth's operator console](https://auth.aranlucas.workers.dev/account/operator), create a confidential web client: authorization code grant, HTTP Basic, scopes `openid profile email`, callback `https://bx.aranlucas.workers.dev/api/auth/callback/sidequest` (use your origin). Android uses the same client.
+1. Create a D1 database and R2 bucket. Update [`cloudflare.config.ts`](apps/worker/cloudflare.config.ts) with your Worker and bindings. Set the web and native origins in [the Worker](apps/worker/src/util.ts). The [native client](apps/app/src/lib/config.ts) must use the same origin as native sign-in. Point the migration scripts at your database.
+2. In [Auth's operator console](https://auth.lucasarango.space/account/operator), create a confidential web client with the authorization code grant, HTTP Basic and scopes `openid profile email`. Register `https://bx.lucasarango.space/api/auth/callback/sidequest` for the web app. Keep `https://bx.aranlucas.workers.dev/api/auth/callback/sidequest` on the same client for Android and older links. Both hosts must stay reachable for labels already in circulation.
 3. Set the Worker secrets `AUTH_CLIENT_ID`, `AUTH_CLIENT_SECRET`, `BETTER_AUTH_SECRET` (`openssl rand -hex 32`) and `ZEROROUTER_API_KEY`.
 4. After the first sign-in, add the first owner to D1: a `members` row with `house_id='HOME0000'`, that account's `users.id` as `user_id`, `role='owner'`, and the Unix time in milliseconds as `created_at`.
 
