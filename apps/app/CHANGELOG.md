@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.1](https://github.com/aranlucas/box/compare/v2.1.0...v2.1.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* check D30 media before printing locally ([#76](https://github.com/aranlucas/box/issues/76)) ([d4b27a2](https://github.com/aranlucas/box/commit/d4b27a2041819247b536976dbf321757bad18096))
+
 ## [2.1.0](https://github.com/aranlucas/box/compare/v2.0.0...v2.1.0) (2026-12-23)
 
 
