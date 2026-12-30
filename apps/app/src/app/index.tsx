@@ -279,7 +279,7 @@ function Boxes({ userId, house, houses }: { userId: string; house: House; houses
             value={search.text}
             onChangeText={search.changeText}
             accessibilityLabel="Search boxes"
-            placeholder="Search for cables, baking supplies, #12…"
+            placeholder="Search for cables, #12, #12A…"
             autoCapitalize="none"
             autoCorrect={false}
             clearButtonMode="while-editing"
@@ -324,7 +324,7 @@ function ListStatus({
       </Text>
       <Text style={[styles.muted, styles.center]}>
         {searching
-          ? 'Try an item name, a description like “baking supplies”, or a box number such as #12.'
+          ? 'Try an item name, a description like “baking supplies”, a box number (#12), or a bag label (#12A).'
           : 'Before you close a box, tap “New box” and photograph what’s inside. You’ll get a contents list and a label to print.'}
       </Text>
     </View>

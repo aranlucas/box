@@ -45,6 +45,20 @@ export async function searchBoxes(
     return results;
   }
 
+  // Printed bag codes identify a box and one of its bags. Keep bare terms like "3M" searchable.
+  const { box, code } =
+    /^(?:bag(?:\s*#)?|#)\s*(?<box>\d+)(?<code>[a-z])$/i.exec(query)?.groups ?? {};
+  if (box && code) {
+    const { results } = await db
+      .prepare(
+        `${summaries} FROM boxes b JOIN bags g ON g.box_id = b.id
+         WHERE b.house_id = ? AND b.number = ? AND g.code = ?`,
+      )
+      .bind(houseId, box, code.toUpperCase())
+      .all<BoxSummary>();
+    return results;
+  }
+
   // "12", "#12" or "box 12". Only a prefixed number is certainly a box number.
   const { prefix, digits } =
     /^(?<prefix>box\s*#?\s*|#\s*)?(?<digits>\d+)$/i.exec(query)?.groups ?? {};
