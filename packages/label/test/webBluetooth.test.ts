@@ -87,7 +87,7 @@ describe('D30 shared print media check', () => {
       const { connection, writes, notify } = await mockPrinter((query) =>
         query === 0x12 ? coverReply : [0x1a, 0x06, 0x88],
       );
-      await expect(connection.print(job, { checkMedia: true })).rejects.toThrow(message);
+      await expect(connection.print(job)).rejects.toThrow(message);
       expect(writes).toEqual(commands);
       expect(notify.removeEventListener).toHaveBeenCalledOnce();
       expect(notify.stopNotifications).toHaveBeenCalledOnce();
@@ -102,7 +102,7 @@ describe('D30 shared print media check', () => {
       }
       return ++coverQueries === 2 ? [0x1a, 0x05, 0x98] : undefined;
     });
-    const printing = connection.print(job, { checkMedia: true });
+    const printing = connection.print(job);
     await vi.runAllTimersAsync();
     await printing;
     expect(writes).toEqual([
@@ -119,7 +119,7 @@ describe('D30 shared print media check', () => {
     'still prints without a recognized status reply (FF03 available: %s)',
     async (hasNotify) => {
       const { connection, writes } = await mockPrinter(() => [0x1a, 0x05, 0x00], hasNotify);
-      const printing = connection.print(job, { checkMedia: true });
+      const printing = connection.print(job);
       await vi.runAllTimersAsync();
       await printing;
       expect(writes.slice(-3)).toEqual([[...job.header], [...job.data], [...job.footer]]);

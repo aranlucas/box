@@ -33,23 +33,15 @@ describe('encodeD30', () => {
   it('rotates clockwise: design (0,0) -> row 0, byte 11 = 0x01', () => {
     const b = blank();
     b.data[0] = 1;
-    const { data } = encodeD30(b, 'cw');
+    const { data } = encodeD30(b);
     expect(data[11]).toBe(0x01);
     expect(data.reduce((a, v) => a + v, 0)).toBe(1);
-  });
-
-  it('rotates counter-clockwise: design (0,0) -> row 319, byte 0 = 0x80', () => {
-    const b = blank();
-    b.data[0] = 1;
-    const { data } = encodeD30(b, 'ccw');
-    expect(data[319 * 12]).toBe(0x80);
-    expect(data.reduce((a, v) => a + v, 0)).toBe(0x80);
   });
 
   it('cw maps design bottom-right to the last row, first dot', () => {
     const b = blank();
     b.data[LABEL_W * LABEL_H - 1] = 1; // (319, 95)
-    const { data } = encodeD30(b, 'cw');
+    const { data } = encodeD30(b);
     expect(data[319 * 12]).toBe(0x80);
   });
 });

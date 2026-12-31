@@ -1,7 +1,5 @@
 import type { Bitmap } from './bitmap';
 
-export type Rotation = 'cw' | 'ccw';
-
 export type D30Job = {
   header: Uint8Array;
   data: Uint8Array;
@@ -10,13 +8,13 @@ export type D30Job = {
 
 /**
  * Encode a landscape design bitmap as a Phomemo D30 ESC/POS raster job.
- * The design is rotated 90° so the printhead (96 dots across the 12 mm label) sees
+ * The design is rotated 90° clockwise so the printhead (96 dots across the 12 mm label) sees
  * rows of `height` dots; there are `width` rows.
  *   header: ESC @ · GS v 0 0 · wBytes(LE16) · rows(LE16)
  *   data:   row-major, MSB = leftmost dot, 1 = black
  *   footer: ESC d 0 (finish; printer feeds to the gap)
  */
-export function encodeD30(bmp: Bitmap, rotation: Rotation = 'cw'): D30Job {
+export function encodeD30(bmp: Bitmap): D30Job {
   const outW = bmp.height; // dots across the head
   const rows = bmp.width;
   const wBytes = Math.ceil(outW / 8);
@@ -27,10 +25,8 @@ export function encodeD30(bmp: Bitmap, rotation: Rotation = 'cw'): D30Job {
       if (!bmp.data[sy * bmp.width + sx]) {
         continue;
       }
-      // cw: (x, y) -> (H-1-y, x);  ccw: (x, y) -> (y, W-1-x)
-      const dx = rotation === 'cw' ? bmp.height - 1 - sy : sy;
-      const dy = rotation === 'cw' ? sx : bmp.width - 1 - sx;
-      setBit(data, dy * wBytes, dx);
+      // Clockwise: (x, y) -> (H-1-y, x)
+      setBit(data, sx * wBytes, bmp.height - 1 - sy);
     }
   }
 

@@ -1,4 +1,4 @@
-import { buildJob, type LabelInput, type Rotation } from '@box/label';
+import { buildJob, type LabelInput } from '@box/label';
 import {
   connectD30,
   isWebBluetoothAvailable,
@@ -61,11 +61,7 @@ export function disconnectPrinter() {
  * Print on this device's printer. With `connect: false` (used when printing a job relayed from
  * another device in the house) it never opens a picker or scans: it prints only if already connected.
  */
-export async function printLabel(
-  input: LabelInput,
-  opts: { rotation?: Rotation; connect?: boolean; checkMedia?: boolean } = {},
-) {
-  const { rotation = 'cw', connect = true, checkMedia = false } = opts;
+export async function printLabel(input: LabelInput, { connect = true } = {}) {
   if (connect && !conn?.connected()) {
     await tryReconnect();
     if (!conn?.connected()) {
@@ -78,7 +74,7 @@ export async function printLabel(
   }
   store.set({ status: 'printing', error: undefined });
   try {
-    await connection.print(buildJob(input, rotation), { checkMedia });
+    await connection.print(buildJob(input));
     store.set({ status: 'connected' });
   } catch (error) {
     store.set({
