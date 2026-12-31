@@ -138,7 +138,7 @@ function makeQr(url: string): Qr {
   return best;
 }
 
-export function drawQr(b: Bitmap, url: string): void {
+function drawQr(b: Bitmap, url: string): void {
   const { q, cell } = qrFor(url);
   const n = q.getModuleCount();
   const size = n * cell;

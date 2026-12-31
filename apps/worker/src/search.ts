@@ -20,7 +20,7 @@ export const searchItems = `(SELECT substr(group_concat(name, ', '), 1, 1500) FR
   (SELECT name FROM (SELECT name, 0 AS g, position FROM items i WHERE i.box_id = b.id
     UNION ALL SELECT name, 1 AS g, position FROM bags g WHERE g.box_id = b.id AND name <> '')
    ORDER BY g, position))`;
-export const upsertEmbedding = `INSERT INTO box_search_embeddings (box_id, cache_key, embedding)
+const upsertEmbedding = `INSERT INTO box_search_embeddings (box_id, cache_key, embedding)
   SELECT id, ?, ? FROM boxes WHERE id = ?
   ON CONFLICT(box_id) DO UPDATE SET cache_key = excluded.cache_key, embedding = excluded.embedding`;
 
@@ -102,7 +102,7 @@ export async function searchBoxes(
   return results;
 }
 
-export function embeddingDocument(title: string, room: string | null, items: string | null) {
+function embeddingDocument(title: string, room: string | null, items: string | null) {
   // Keep notes in keyword search. Embeddings only need the labels and item names.
   const input = [title.slice(0, 80), room?.slice(0, 100), items].filter(Boolean).join('\n');
   return { input, cacheKey: `${MODEL}:${DIMENSIONS}\n${input}` };

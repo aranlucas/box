@@ -16,7 +16,7 @@ import { requireHouse, type HouseEnv } from './houses.ts';
 import { body } from './util.ts';
 
 /** A host is online if it heartbeated within this window. */
-export const ONLINE_MS = 15_000;
+const ONLINE_MS = 15_000;
 /** A queued job nobody claimed within this window is abandoned (so a host coming back later never prints stale labels). */
 const QUEUE_TTL_MS = 25_000;
 /** A claimed job that never completed within this window has failed. */
