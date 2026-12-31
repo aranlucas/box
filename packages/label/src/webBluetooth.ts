@@ -11,7 +11,7 @@ declare function setTimeout(cb: () => void, ms: number): unknown;
 
 export type D30Connection = {
   name: string;
-  print(job: D30Job, opts?: { checkMedia?: boolean }): Promise<void>;
+  print(job: D30Job): Promise<void>;
   disconnect(): void;
   connected(): boolean;
 };
@@ -123,13 +123,13 @@ async function open(device: BluetoothDevice): Promise<D30Connection> {
         gatt.disconnect();
       }
     },
-    print(job: D30Job, { checkMedia = false } = {}) {
+    print(job: D30Job) {
       // serialize jobs, with a pause between them
       const run = busy.then(async () => {
         if (!gatt.connected) {
           await attach();
         }
-        if (checkMedia && /^D30/i.test(device.name ?? '')) {
+        if (/^D30/i.test(device.name ?? '')) {
           await checkD30Media(write, subscribeToMedia);
         }
         await write(job.header);

@@ -77,7 +77,7 @@ export async function extractContents(opts: {
 }
 
 /** Make sure the title fits the printed label; drop leading words (adjectives) until it does. */
-export function fitTitle(raw: string): string {
+function fitTitle(raw: string): string {
   let words = raw.trim().split(/\s+/).filter(Boolean);
   while (words.length > 1 && !titleLayout(words.join(' ')).fits) {
     words = words.slice(1);

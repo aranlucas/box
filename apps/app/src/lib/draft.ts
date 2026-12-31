@@ -6,7 +6,7 @@ export type Draft = { title: string; room: string; notes: string; items: Item[];
 /** Local edits plus the server version they started from. */
 export type Edit = { base: Box; draft: Draft };
 /** A box's contents as one unit: its loose items and its bags, saved together. */
-export type Contents = Pick<Draft, 'items' | 'bags'>;
+type Contents = Pick<Draft, 'items' | 'bags'>;
 /** What to send to the server; `contents` is absent when neither the items nor the bags were touched. */
 export type Changes = { meta: BoxPatch; contents?: Contents };
 

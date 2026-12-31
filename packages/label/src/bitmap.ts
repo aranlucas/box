@@ -26,7 +26,7 @@ export function fillRect(b: Bitmap, x: number, y: number, w: number, h: number, 
 }
 
 /** Advance in dots for one character at scale s (glyph + 1 cell spacing). */
-export const charAdvance = (s: number) => (GLYPH_W + 1) * s;
+const charAdvance = (s: number) => (GLYPH_W + 1) * s;
 /** Rendered width of n characters at scale s (no trailing spacing). */
 export const textWidth = (n: number, s: number) => (n <= 0 ? 0 : n * charAdvance(s) - s);
 export const textHeight = (s: number) => GLYPH_H * s;

@@ -12,7 +12,7 @@ export type PrinterState = { status: PrinterStatus; name: string; error?: string
 /** True while this device has a printer it can print on. */
 export const isReady = (status: PrinterStatus) => status === 'connected' || status === 'printing';
 
-/** Tiny observable store (printer state, household printers). */
+/** Tiny observable store. */
 export function createStore<T extends object>(initial: T) {
   let state = initial;
   const listeners = new Set<() => void>();
@@ -25,7 +25,6 @@ export function createStore<T extends object>(initial: T) {
   };
   return {
     get,
-    subscribe,
     set(next: Partial<T>) {
       state = { ...state, ...next };
       for (const listener of listeners) {

@@ -11,7 +11,7 @@ export {
   renderLabel,
   titleLayout,
 } from './render';
-export { type Rotation, type D30Job, encodeD30, chunks, inkCoverage, setBit } from './encode';
+export { type D30Job, encodeD30, chunks, inkCoverage, setBit } from './encode';
 export { buildJob } from './printJob';
 export { type SpiceLabel, applyCase, spiceLayout } from './spice';
 export {

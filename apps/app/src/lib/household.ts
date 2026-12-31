@@ -57,9 +57,7 @@ async function serve(houseId: string, job: QueuedJob, deviceId: string) {
   } catch {
     return; // another device took it, or it expired
   }
-  const result = await serialized(() =>
-    printLabel(job.label, { connect: false, checkMedia: true }),
-  ).then(
+  const result = await serialized(() => printLabel(job.label, { connect: false })).then(
     () => ({ ok: true }),
     (error: unknown) => ({ ok: false, error: errorMessage(error) }),
   );
@@ -164,7 +162,7 @@ export async function printAnywhere(
       return printRemote(label, houseId, deviceId);
     }
   }
-  await serialized(() => printLabel(label, { checkMedia: true }));
+  await serialized(() => printLabel(label));
   return undefined;
 }
 

@@ -43,9 +43,6 @@ export async function allow(limiter: RateLimit, scope: string, c: Context): Prom
   return success;
 }
 
-export const errorMessage = (error: unknown) =>
-  error instanceof Error ? error.message : String(error);
-
 /**
  * The request's JSON body, checked against `schema`. Request bodies are the one place the types
  * can't be trusted, so every route parses here and works with the result as typed.

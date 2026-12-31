@@ -1,6 +1,6 @@
 // Native (Android) printer: Phomemo D30 over BLE via react-native-ble-plx.
 // Same print job bytes as the web build (from @box/label); only the transport differs.
-import { buildJob, checkD30Media, chunks, type LabelInput, type Rotation } from '@box/label';
+import { buildJob, checkD30Media, chunks, type LabelInput } from '@box/label';
 import { PermissionsAndroid, Platform } from 'react-native';
 import { BleManager, State, type Device } from 'react-native-ble-plx';
 
@@ -174,11 +174,7 @@ export function disconnectPrinter() {
  * Print on this device's printer. With `connect: false` (used when printing a job relayed from
  * another device in the house) it never opens a picker or scans: it prints only if already connected.
  */
-export async function printLabel(
-  input: LabelInput,
-  opts: { rotation?: Rotation; connect?: boolean; checkMedia?: boolean } = {},
-) {
-  const { rotation = 'cw', connect = true, checkMedia = false } = opts;
+export async function printLabel(input: LabelInput, { connect = true } = {}) {
   if (connect && !(await isConnected())) {
     await tryReconnect();
     if (!(await isConnected())) {
@@ -199,7 +195,7 @@ export async function printLabel(
     if (wait > 0) {
       await sleep(wait);
     }
-    if (checkMedia && D30.test(printer.name ?? printer.localName ?? '')) {
+    if (D30.test(printer.name ?? printer.localName ?? '')) {
       await checkD30Media(write, (onPacket) => {
         const subscription = printer.monitorCharacteristicForService(
           SERVICE,
@@ -217,7 +213,7 @@ export async function printLabel(
         };
       });
     }
-    const job = buildJob(input, rotation);
+    const job = buildJob(input);
     await inOrder([job.header, ...chunks(job.data, chunkSize), job.footer], write);
     lastJobAt = Date.now();
     store.set({ status: 'connected' });
