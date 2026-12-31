@@ -9,5 +9,16 @@
   },
   "dependencies": {
     "@box/label": "workspace:*"
+  },
+  "scripts": {
+    "format": "pnpm -w exec oxfmt --write packages/api",
+    "lint": "pnpm -w exec oxlint --config oxlint.native.config.mts --deny-warnings packages/api",
+    "build": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --typecheck.only"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3",
+    "vitest": "^5.1.2"
   }
 }

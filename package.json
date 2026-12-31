@@ -5,15 +5,16 @@
   "scripts": {
     "prepare": "husky",
     "check:pr-title": "commitlint",
-    "lint": "pnpm --filter @box/worker types && oxlint --deny-warnings",
+    "lint": "pnpm --filter @box/worker types && oxlint packages/api/test && oxlint --config oxlint.native.config.mts --deny-warnings",
     "lint:fix": "pnpm lint --fix",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
-    "typecheck": "pnpm -r typecheck",
+    "typecheck": "tsc --noEmit && pnpm -r typecheck",
     "test": "pnpm -r test",
     "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test",
     "check:ci": "pnpm check && pnpm --filter @box/app exec expo install --check && pnpm build:web && pnpm --filter @box/worker test:api && pnpm --filter @box/worker test:browser",
-    "build:web": "pnpm --filter @box/app export:web"
+    "build:web": "pnpm --filter @box/app export:web",
+    "build": "pnpm build:web && pnpm --filter @box/worker build"
   },
   "commitlint": {
     "extends": [
@@ -21,18 +22,28 @@
     ]
   },
   "devDependencies": {
+    "@aranlucas/oxforge": "0.4.0",
     "@commitlint/cli": "21.3.0",
     "@commitlint/config-conventional": "21.3.0",
+    "@types/node": "26.6.12",
     "eslint-import-resolver-typescript": "3.10.1",
     "eslint-plugin-expo": "1.2.1",
     "eslint-plugin-import": "2.32.0",
     "eslint-plugin-react": "7.37.5",
     "eslint-plugin-react-hooks": "7.1.1",
     "husky": "9.1.7",
+    "lint-staged": "17.7.1",
     "oxfmt": "0.84.0",
     "oxlint": "1.99.0",
     "oxlint-config-universe": "0.2.0",
     "oxlint-tsgolint": "7.1.2000",
     "typescript": "~6.0.3"
+  },
+  "lint-staged": {
+    "*.{js,jsx,ts,tsx,mjs,cjs,mts,cts}": [
+      "oxlint --config oxlint.native.config.mts --fix",
+      "oxfmt --write"
+    ],
+    "*.{json,jsonc,css,md,yaml,yml}": "oxfmt --write --no-error-on-unmatched-pattern"
   }
 }

@@ -13,7 +13,9 @@
     "typecheck": "pnpm types && tsc",
     "test": "vitest run",
     "test:api": "node test/api-check.mjs",
-    "test:browser": "playwright test"
+    "test:browser": "playwright test",
+    "format": "pnpm -w exec oxfmt --write apps/worker",
+    "lint": "pnpm -w exec oxlint --config oxlint.native.config.mts --deny-warnings apps/worker"
   },
   "dependencies": {
     "@ai-sdk/openai": "^4.0.144",

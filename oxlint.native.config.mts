@@ -147,7 +147,7 @@ export default defineConfig({
       rules: { 'no-undef': 'error' },
     },
     {
-      files: ['oxlint.config.mts', 'apps/app/**/metro.config.js'],
+      files: ['oxlint.native.config.mts', 'apps/app/**/metro.config.js'],
       env: { node: true },
     },
     {
