@@ -6,11 +6,8 @@ allowBuilds:
 minimumReleaseAge: 0
 overrides:
   'ws@>=8.0.0 <8.23.2': '^8.23.2'
-  # @expo/fingerprint asks for minimatch ^10, but GHSA-g3hv-75wg-m249 and
-  # GHSA-c859-jr93-m5j4 are fixed only in 11. Fingerprint uses only
-  # Minimatch#match, pattern and negate, which 11 keeps. Drop this once
-  # @expo/fingerprint depends on minimatch 11.
-  '@expo/fingerprint>minimatch': '^11.0.10'
+  # Expo fingerprint 0.22 still requires minimatch 10 for ignored paths.
+  '@expo/fingerprint@0.22.0>minimatch': '11.0.31'
   # plist <5.0.1 has uncontrolled recursion in its binary parser (Dependabot alert 10).
   # simple-plist, reached only through Expo's config plugins, pins ^3, so Dependabot
   # cannot update it. Drop this once simple-plist depends on plist >=5.0.1.
