@@ -12,7 +12,10 @@
   },
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "format": "pnpm -w exec oxfmt --write packages/label",
+    "lint": "pnpm -w exec oxlint --config oxlint.native.config.mts --deny-warnings packages/label",
+    "build": "tsc --noEmit"
   },
   "dependencies": {
     "qrcode-generator": "2.0.4"

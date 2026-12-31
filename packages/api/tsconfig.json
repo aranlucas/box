@@ -1,0 +1,4 @@
+{
+  "extends": "../label/tsconfig.json",
+  "include": ["src", "test"]
+}
