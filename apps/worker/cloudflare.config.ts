@@ -6,8 +6,8 @@ export default defineConfig({
     // Kept deliberately short: the hostname is printed inside every label's QR code.
     name: 'bx',
     compatibilityDate: '2026-10-23',
-    // global_fetch_strictly_public: fetch() to another Worker on this account's workers.dev
-    // subdomain (the auth service) is otherwise blocked with error 1042.
+    // global_fetch_strictly_public: fetch() to the auth service, a Worker in the same Cloudflare
+    // zone, always goes through its public address.
     compatibilityFlags: ['nodejs_compat', 'global_fetch_strictly_public'],
     observability: { enabled: true },
     entrypoint,
