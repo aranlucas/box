@@ -2,7 +2,7 @@ import { decodeJwt, decodeProtectedHeader } from 'jose';
 import { genericOAuth } from 'better-auth/plugins';
 
 declare const __BX_OIDC_ISSUER__: string;
-export const ISSUER = __BX_OIDC_ISSUER__ || 'https://auth.aranlucas.workers.dev/api/auth';
+export const ISSUER = __BX_OIDC_ISSUER__ || 'https://auth.lucasarango.space/api/auth';
 export const PROVIDER = 'sidequest';
 const scopes = ['openid', 'profile', 'email'];
 

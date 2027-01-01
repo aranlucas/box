@@ -41,7 +41,7 @@ const PORT = await freePort();
 /** The Worker's origin. */
 export const B = `http://127.0.0.1:${PORT}`;
 
-// ---- Fake OIDC provider (stands in for auth.aranlucas.workers.dev) -------------------------
+// ---- Fake OIDC provider (stands in for auth.lucasarango.space) -------------------------
 const oidc = createServer();
 oidc.listen(0, '127.0.0.1');
 await once(oidc, 'listening');

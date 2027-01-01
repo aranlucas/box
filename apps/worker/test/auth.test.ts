@@ -37,5 +37,5 @@ test('s256 matches the RFC 7636 test vector', async () => {
 });
 
 test('trusts only the shared Auth issuer', () => {
-  expect(ISSUER).toBe('https://auth.aranlucas.workers.dev/api/auth');
+  expect(ISSUER).toBe('https://auth.lucasarango.space/api/auth');
 });
