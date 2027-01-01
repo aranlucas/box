@@ -54,7 +54,7 @@ async function mockPrinter(
     },
   };
   vi.stubGlobal('navigator', {
-    bluetooth: { requestDevice: async () => ({ name: 'D30-test', gatt }) },
+    bluetooth: { requestDevice: async () => ({ name: 'D30-test', gatt, addEventListener() {} }) },
   });
   const connection = connectD30();
   await vi.runAllTimersAsync();

@@ -1,5 +1,5 @@
 // The main journey in a real browser: the web export, the Worker, and a fake sign-in service.
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { test as base, expect } from '@playwright/test';
 
@@ -90,6 +90,50 @@ test('an owner renames the house in settings', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Lake house' })).toBeVisible();
 });
 
+test('saving keeps what someone else added, and can be retried after half of it failed', async ({
+  page,
+}) => {
+  await page.goto('/auth/login?return=/');
+  await expect(page.getByRole('heading', { name: 'Boxes' })).toBeVisible();
+  const created = await page.request.post('/api/boxes', {
+    headers: { 'x-house-id': 'HOME0000' },
+    multipart: { photo: { name: 'x.png', mimeType: 'image/png', buffer: readFileSync(photo) } },
+  });
+  const endpoint = `/api/boxes/${(await created.json()).box.id}`;
+  const stored = async () => (await (await page.request.get(endpoint)).json()).box;
+  const title = page.getByLabel('Box title');
+  const save = page.getByRole('button', { name: 'Save changes' });
+
+  await page.goto(endpoint.replace('/api/boxes', '/b'));
+  await title.fill('Garage');
+  await page.request.put(`${endpoint}/items`, { data: { items: [{ name: 'Drill' }] } });
+  await page.getByRole('button', { name: 'Mark unpacked' }).click();
+  await expect(page.getByRole('button', { name: 'Mark packed' })).toBeVisible();
+  await expect(title).toHaveValue('Garage');
+  await save.click();
+  await expect(save).toBeHidden();
+  const merged = await stored();
+  expect(merged.title).toBe('Garage');
+  expect(merged.items).toMatchObject([{ name: 'Drill' }]);
+
+  // The list is saved, then the connection drops before the title is.
+  await page.route(
+    `**${endpoint}`,
+    (route) => (route.request().method() === 'PATCH' ? route.abort() : route.fallback()),
+    { times: 1 },
+  );
+  await title.fill('Garage tools');
+  await page.getByLabel('New item').fill('Saw');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await save.click();
+  await expect(page.getByText(/Failed to fetch/)).toBeVisible();
+  await save.click();
+  await expect(save).toBeHidden();
+  const retried = await stored();
+  expect(retried.title).toBe('Garage tools');
+  expect(retried.items).toMatchObject([{ name: 'Drill' }, { name: 'Saw' }]);
+});
+
 test('local D30 printing checks the cover and labels before sending a job', async ({ page }) => {
   await page.addInitScript(() => {
     globalThis.printer = { cover: 0x99, paper: 0x88, sent: [] };
@@ -124,7 +168,10 @@ test('local D30 printing checks the cover and labels before sending a job', asyn
       },
     };
     Object.defineProperty(globalThis.navigator, 'bluetooth', {
-      value: { requestDevice: () => ({ name: 'D30', gatt }), getDevices: () => [] },
+      value: {
+        requestDevice: () => ({ name: 'D30', gatt, addEventListener() {} }),
+        getDevices: () => [],
+      },
     });
   });
   await page.goto('/auth/login?return=/');

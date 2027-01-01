@@ -8,13 +8,14 @@ import { api, bagUrl, boxUrl, isApiError, type Bag, type Box, type Item } from '
 import { refreshHouseBoxes } from '@/lib/boxes';
 import { confirm } from '@/lib/confirm';
 import {
-  afterPhoto,
+  afterContentsSave,
   afterSave,
   changes,
   hasChanges,
   newBag,
   newItem,
   nextBagCode,
+  rebase,
   toDraft,
   type Draft,
   type Edit,
@@ -78,12 +79,25 @@ export function BoxEditor({ box, fresh }: { box: Box; fresh?: Fresh }) {
   // Sends only what changed since editing started; the item list carries the version it was based on,
   // so it can't silently overwrite someone else's additions (server answers 409).
   const save = useMutation({
-    mutationFn: async ({ base, draft: saved }: Edit) => {
-      const { contents, meta } = changes({ base, draft: saved });
+    mutationFn: async (submitted: Edit) => {
+      const { base } = submitted;
+      const { contents, meta } = changes(submitted);
       const withContents = contents
         ? await api.saveContents(base.id, contents.items, contents.bags, base.updated_at)
-        : base;
-      return Object.keys(meta).length > 0 ? api.updateBox(base.id, meta) : withContents;
+        : undefined;
+      if (Object.keys(meta).length === 0) {
+        return withContents ?? base;
+      }
+      try {
+        return await api.updateBox(base.id, meta);
+      } catch (error) {
+        // The stored list has a new version; a retry from the old one would be refused as a conflict.
+        if (withContents) {
+          cache(withContents);
+          setEdit((current) => current && afterContentsSave(current, submitted, withContents));
+        }
+        throw error;
+      }
     },
     onSuccess: (next, saved) => {
       cache(next);
@@ -109,7 +123,7 @@ export function BoxEditor({ box, fresh }: { box: Box; fresh?: Fresh }) {
     onSuccess: (result) => {
       if (result) {
         cache(result.box);
-        setEdit((latest) => afterPhoto(latest, result.box));
+        setEdit((current) => current && rebase(current, result.box));
       }
     },
   });
@@ -119,8 +133,7 @@ export function BoxEditor({ box, fresh }: { box: Box; fresh?: Fresh }) {
       api.updateBox(box.id, { status: box.status === 'packed' ? 'unpacked' : 'packed' }),
     onSuccess: (next) => {
       cache(next);
-      // keep any unsaved edits, rebased on the new version
-      setEdit((current) => current && { base: next, draft: current.draft });
+      setEdit((current) => current && rebase(current, next));
     },
   });
 

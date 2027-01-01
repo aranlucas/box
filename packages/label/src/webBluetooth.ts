@@ -14,6 +14,8 @@ export type D30Connection = {
   print(job: D30Job): Promise<void>;
   disconnect(): void;
   connected(): boolean;
+  /** Calls `listener` once, when the printer next goes away (switched off, out of range). */
+  onDisconnect(listener: () => void): void;
 };
 
 // Web Bluetooth is missing from TypeScript's standard library.
@@ -39,6 +41,11 @@ type GattServer = {
 type BluetoothDevice = {
   name?: string;
   gatt?: GattServer;
+  addEventListener(
+    event: 'gattserverdisconnected',
+    listener: () => void,
+    options: { once: boolean },
+  ): void;
 };
 type Bluetooth = {
   requestDevice(options: {
@@ -122,6 +129,9 @@ async function open(device: BluetoothDevice): Promise<D30Connection> {
       if (gatt.connected) {
         gatt.disconnect();
       }
+    },
+    onDisconnect: (listener) => {
+      device.addEventListener('gattserverdisconnected', listener, { once: true });
     },
     print(job: D30Job) {
       // serialize jobs, with a pause between them

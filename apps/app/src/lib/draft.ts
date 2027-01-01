@@ -73,20 +73,58 @@ export function changes({ base, draft }: Edit): Changes {
 export const hasChanges = (c: Changes) =>
   Object.keys(c.meta).length > 0 || c.contents !== undefined;
 
-/** After a save: drop the edit, unless the user kept typing while it was in flight. */
-export function afterSave(current: Edit | undefined, saved: Draft, next: Box): Edit | undefined {
-  if (!current || current.draft === saved) {
-    return undefined;
-  }
-  return { base: next, draft: current.draft };
+const storedItems = (items: Item[]) =>
+  items.flatMap(({ name, ...item }) => (name.trim() ? [{ ...item, name: name.trim() }] : []));
+/** What the Worker stores for these contents: names trimmed, blank rows dropped. */
+const asStored = ({ items, bags }: Contents): Contents => ({
+  items: storedItems(items),
+  bags: bags.map(({ id, code, name, items: inBag }) => ({
+    id,
+    code,
+    name: name.trim(),
+    items: storedItems(inBag),
+  })),
+});
+
+/** Items the server appended to `start`, as a photo does. Undefined if the contents changed in any other way. */
+function appendedItems(start: Contents, next: Contents): Item[] | undefined {
+  const known = asStored(start);
+  const count = known.items.length;
+  return contentsKey(known) ===
+    contentsKey(asStored({ ...next, items: next.items.slice(0, count) }))
+    ? next.items.slice(count)
+    : undefined;
 }
 
-/** After a photo adds items server-side: keep local edits and append the newly found items. */
-export function afterPhoto(current: Edit | undefined, next: Box): Edit | undefined {
-  if (!current) {
-    return undefined;
+/**
+ * Move an edit onto a newer version of the box. Fields the user has not touched since `start` take
+ * the new values. If someone else rewrote the contents the user is also editing, the edit stays on
+ * its old version, so saving it is refused (409) instead of undoing their change.
+ */
+export function rebase(edit: Edit, next: Box, start = toDraft(edit.base)): Edit {
+  const { draft } = edit;
+  const latest = toDraft(next);
+  const keep = (field: 'title' | 'room' | 'notes') =>
+    draft[field] === start[field] ? latest[field] : draft[field];
+  const meta = { title: keep('title'), room: keep('room'), notes: keep('notes') };
+  if (contentsKey(draft) === contentsKey(start)) {
+    return { base: next, draft: { ...latest, ...meta } };
   }
-  const known = new Set(current.base.items.map((i) => i.id));
-  const found = next.items.filter((i) => !known.has(i.id));
-  return { base: next, draft: { ...current.draft, items: [...current.draft.items, ...found] } };
+  const appended = appendedItems(start, next);
+  return appended
+    ? { base: next, draft: { ...draft, ...meta, items: [...draft.items, ...appended] } }
+    : edit;
 }
+
+/** After a save: drop the edit, unless the user kept typing while it was in flight. */
+export function afterSave(current: Edit | undefined, saved: Draft, next: Box): Edit | undefined {
+  return current && current.draft !== saved ? rebase(current, next, saved) : undefined;
+}
+
+/** After a save stored the contents but not the other fields: only those are left to save. */
+export const afterContentsSave = (current: Edit, saved: Edit, next: Box): Edit =>
+  rebase(current, next, {
+    ...toDraft(saved.base),
+    items: saved.draft.items,
+    bags: saved.draft.bags,
+  });

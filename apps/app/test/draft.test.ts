@@ -2,12 +2,13 @@ import { describe, expect, test } from 'vitest';
 
 import type { Box } from '../src/lib/api';
 import {
-  afterPhoto,
+  afterContentsSave,
   afterSave,
   changes,
   newBag,
   newItem,
   nextBagCode,
+  rebase,
   toDraft,
 } from '../src/lib/draft';
 
@@ -84,24 +85,62 @@ describe('afterSave', () => {
       draft: typedSince,
     });
   });
+
+  test('keeps items typed while the list was being saved, and can save them', () => {
+    const base = box();
+    const saved = { ...toDraft(base), items: [...base.items, newItem('tape '), newItem(' ')] };
+    const typedSince = { ...saved, items: [...saved.items, newItem('string')] };
+    // The Worker gives every row a new id, trims names and drops blank rows.
+    const items: Box['items'] = [
+      { id: 'n1', name: 'pan', quantity: 1, source: 'ai' },
+      { id: 'n2', name: 'pot', quantity: null, source: 'ai' },
+      { id: 'n3', name: 'tape', quantity: null, source: 'manual' },
+    ];
+    const next = box({ updated_at: 200, items });
+    expect(afterSave({ base, draft: typedSince }, saved, next)).toEqual({
+      base: next,
+      draft: typedSince,
+    });
+  });
 });
 
-describe('afterPhoto', () => {
-  test('no local edits → nothing to keep', () => {
-    expect(afterPhoto(undefined, box())).toBeUndefined();
-  });
+test('after only the contents were stored, just the other fields are left to save', () => {
+  const base = box();
+  const saved = { ...toDraft(base), title: 'Mine', items: [...base.items, newItem('tape')] };
+  const next = box({ updated_at: 200, items: saved.items });
+  const left = afterContentsSave({ base, draft: saved }, { base, draft: saved }, next);
+  expect(left.base.updated_at).toBe(200);
+  expect(changes(left)).toEqual({ meta: { title: 'Mine' } });
+});
 
-  test('keeps local edits and appends the items the photo found', () => {
+describe('rebase', () => {
+  const lid = { id: 'i3', name: 'lid', quantity: null, source: 'ai' } as const;
+
+  test('keeps local edits and appends the items a photo found', () => {
     const base = box();
     const draft = { ...toDraft(base), title: 'Mine' };
-    const withNew = box({
-      updated_at: 300,
-      items: [...base.items, { id: 'i3', name: 'lid', quantity: null, source: 'ai' }],
-    });
-    expect(afterPhoto({ base, draft }, withNew)).toEqual({
+    const withNew = box({ updated_at: 300, items: [...base.items, lid] });
+    expect(rebase({ base, draft }, withNew)).toEqual({
       base: withNew,
       draft: { ...draft, items: withNew.items },
     });
+    const typed = newItem('tape');
+    const edited = { base, draft: { ...draft, items: [...base.items, typed] } };
+    expect(rebase(edited, withNew).draft.items).toEqual([...base.items, typed, lid]);
+  });
+
+  test('fields the user did not touch take what someone else saved', () => {
+    const base = box();
+    const next = box({ updated_at: 300, room: 'Attic', items: [{ ...lid, id: 'n1' }] });
+    const edit = rebase({ base, draft: { ...toDraft(base), title: 'Mine' } }, next);
+    expect(changes(edit)).toEqual({ meta: { title: 'Mine' } });
+  });
+
+  test('a list both people edited keeps its old version, so the save is refused', () => {
+    const base = box();
+    const next = box({ updated_at: 300, items: [{ ...lid, id: 'n1' }] });
+    const draft = { ...toDraft(base), items: [...base.items, newItem('tape')] };
+    expect(rebase({ base, draft }, next).base.updated_at).toBe(100);
   });
 });
 
