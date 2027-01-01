@@ -21,6 +21,15 @@ export const getPrinterState = store.get;
 function connected(connection: D30Connection) {
   conn = connection;
   store.set({ status: 'connected', name: connection.name, error: undefined });
+  connection.onDisconnect(() => {
+    if (conn !== connection || connection.connected()) {
+      return;
+    }
+    conn = undefined;
+    if (store.get().status !== 'connecting') {
+      store.set({ status: 'disconnected' });
+    }
+  });
 }
 
 /** Must be called from a tap/click (Web Bluetooth requires a user gesture to show the picker). */
@@ -75,7 +84,7 @@ export async function printLabel(input: LabelInput, { connect = true } = {}) {
   store.set({ status: 'printing', error: undefined });
   try {
     await connection.print(buildJob(input));
-    store.set({ status: 'connected' });
+    store.set({ status: connection.connected() ? 'connected' : 'disconnected' });
   } catch (error) {
     store.set({
       status: connection.connected() ? 'connected' : 'disconnected',

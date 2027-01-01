@@ -78,6 +78,10 @@ describe('titleLayout', () => {
   it('normalizes accents and unknown chars', () => {
     expect(titleLayout('Café_mugs')).toMatchObject({ lines: ['CAFE-MUGS'] });
   });
+  it('prints the curly quotes and dashes phones type as plain ones', () => {
+    expect(titleLayout('Kid’s toys').lines).toEqual(["KID'S TOYS"]);
+    expect(titleLayout('‘A’ “B” – C').lines).toEqual(["'A' 'B' - C"]);
+  });
 });
 
 /** Width in dots of the QR code at the label's left edge. */

@@ -76,12 +76,15 @@ function normalizeChar(ch: string): string {
   return ch === '_' ? '-' : UNKNOWN;
 }
 
-/** Uppercase, strip diacritics, map unsupported chars to '?'. */
+/** Uppercase, strip diacritics, straighten curly quotes and long dashes, map unsupported chars to '?'. */
 export function normalizeText(s: string): string {
   const stripped = s
     .toUpperCase()
     .normalize('NFD')
     .replaceAll(/[\u0300-\u036F]/g, '')
+    // Phones type these in place of ' " and -. The font has no double quote.
+    .replaceAll(/[‘’“”"]/g, "'")
+    .replaceAll(/[–—]/g, '-')
     .replaceAll(/\s+/g, ' ')
     .trim();
   return Array.from(stripped, normalizeChar).join('');
