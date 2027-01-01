@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.1.2](https://github.com/aranlucas/box/compare/v2.1.1...v2.1.2) (2027-01-01)
+
+
+### Bug Fixes
+
+* keep other members' changes when saving a box, and fix two printing faults ([#91](https://github.com/aranlucas/box/issues/91)) ([eb512aa](https://github.com/aranlucas/box/commit/eb512aab39658df809468bfa1a101bf5f6fbc62a))
+* **search:** find boxes by printed bag labels ([#82](https://github.com/aranlucas/box/issues/82)) ([17f6fc9](https://github.com/aranlucas/box/commit/17f6fc9cd4efeb2e00203a7fb36fbccc364afc8d))
+
 ## [2.1.1](https://github.com/aranlucas/box/compare/v2.1.0...v2.1.1) (2026-12-26)
 
 
